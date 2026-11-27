@@ -34,6 +34,7 @@ export function HungUp({
   files,
   onOpen,
   canHang = true,
+  isFinished = false,
 }: {
   spaceId: string;
   me: string;
@@ -41,11 +42,13 @@ export function HungUp({
   files: HungFile[];
   onOpen: (f: HungFile) => void;
   canHang?: boolean;
+  isFinished?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const seed = useSeed(`hung:${spaceId}`);
+  const allowHang = canHang && !isFinished;
 
   const add = async (f: File | undefined) => {
     if (!f) return;
@@ -103,7 +106,7 @@ export function HungUp({
               </li>
             );
           })}
-          {canHang && (
+          {allowHang && (
             <li style={{ "--tilt": "0deg", "--drop": "0px" } as React.CSSProperties}>
               <button type="button" className="hung-card hung-add" disabled={busy} onClick={() => input.current?.click()}>
                 <span>{busy ? "Unpacking the deck…" : "Hang up a file"}</span>
@@ -127,7 +130,7 @@ export function HungUp({
           {note}
         </p>
       )}
-      {!canHang && !files.length && <p className="sec-empty">Nothing hung up yet.</p>}
+      {!allowHang && !files.length && <p className="sec-empty">{isFinished ? "Nothing was hung up." : "Nothing hung up yet."}</p>}
     </section>
   );
 }

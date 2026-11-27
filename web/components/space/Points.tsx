@@ -23,6 +23,7 @@ export function Points({
   people,
   me,
   now,
+  isFinished = false,
 }: {
   space: Space;
   spaces: Space[];
@@ -31,6 +32,7 @@ export function Points({
   people: Record<string, User>;
   me: string;
   now: number;
+  isFinished?: boolean;
 }) {
   const [scope, setScope] = useState<"branch" | "everyone">("branch");
   // Only fetched once you ask for "Everyone".
@@ -40,7 +42,7 @@ export function Points({
     if (scope === "branch") {
       return space.members.map((uid) => {
         const p = presence[uid];
-        const here = isSitting(p, now);
+        const here = !isFinished && isSitting(p, now);
         // Banked time, plus whatever's happened since their last heartbeat.
         // (`now` ticks every few seconds, so it can trail the latest heartbeat; never count backwards.)
         const ms = (totals[uid] ?? 0) + (here ? Math.max(0, now - p.lastSeen) : 0);
@@ -50,7 +52,9 @@ export function Points({
             : `here now, ${duration(now - p.since)}`
           : ms >= 60_000
             ? `${duration(ms)} on this branch`
-            : "hasn't sat here yet";
+            : isFinished
+              ? "never perched here"
+              : "hasn't sat here yet";
         return { uid, ms, sub, asleep: here && p.asleep };
       });
     }

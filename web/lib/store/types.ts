@@ -31,6 +31,14 @@ export type Space = {
   task: string;
   /** Due date, YYYY-MM-DD (local). */
   due: string;
+  /** Timestamp (ms) when the due date ends and the branch automatically finishes. */
+  dueAt?: number;
+  /** Timestamp (ms) when the branch finished (defaults to dueAt). */
+  finishedAt?: number;
+  /** Timestamp (ms) when the branch clears (>= finishedAt + 30 days). */
+  expiresAt?: number;
+  /** Source space id if spun off from a finished branch. */
+  spunFrom?: string;
   createdBy: string;
   createdAt: number;
   members: string[];

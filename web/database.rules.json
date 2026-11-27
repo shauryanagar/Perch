@@ -27,19 +27,33 @@
     "codes": {
       "$code": {
         ".read": true,
-        ".write": "auth != null && !data.exists()",
+        ".write": "auth != null && (!data.exists() || (!newData.exists() && (!root.child('spaces').child(data.val()).exists() || (root.child('spaces').child(data.val()).child('members').child(auth.uid).exists() && ((root.child('spaces').child(data.val()).child('dueAt').isNumber() && root.child('spaces').child(data.val()).child('dueAt').val() + 2592000000 <= now) || (root.child('spaces').child(data.val()).child('expiresAt').isNumber() && root.child('spaces').child(data.val()).child('expiresAt').val() <= now && (!root.child('spaces').child(data.val()).child('dueAt').exists() || root.child('spaces').child(data.val()).child('expiresAt').val() >= root.child('spaces').child(data.val()).child('dueAt').val() + 2592000000)))))))",
         ".validate": "newData.isString() && newData.val().length < 40"
       }
     },
     "spaces": {
       "$sid": {
         ".read": true,
-        ".write": "auth != null && !data.exists() && newData.child('createdBy').val() === auth.uid && newData.child('members').child(auth.uid).exists()",
+        ".write": "auth != null && ((!data.exists() && newData.child('createdBy').val() === auth.uid && newData.child('members').child(auth.uid).exists()) || (data.exists() && !newData.exists() && data.child('members').child(auth.uid).exists() && ((data.child('dueAt').isNumber() && data.child('dueAt').val() + 2592000000 <= now) || (data.child('expiresAt').isNumber() && data.child('expiresAt').val() <= now && (!data.child('dueAt').exists() || data.child('expiresAt').val() >= data.child('dueAt').val() + 2592000000)))))",
         ".validate": "newData.hasChildren(['code', 'course', 'task', 'due', 'createdBy', 'createdAt', 'members'])",
+        "dueAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "spunFrom": {
+          ".validate": "newData.isString() && newData.val().length < 60"
+        },
+        "finishedAt": {
+          ".write": "auth != null && !data.exists() && data.parent().child('members').child(auth.uid).exists()",
+          ".validate": "newData.isNumber() && newData.val() <= now && (!data.parent().child('dueAt').exists() || newData.val() >= data.parent().child('dueAt').val())"
+        },
+        "expiresAt": {
+          ".write": "auth != null && !data.exists() && data.parent().child('members').child(auth.uid).exists()",
+          ".validate": "newData.isNumber() && ((newData.parent().child('finishedAt').isNumber() && newData.val() >= newData.parent().child('finishedAt').val() + 2592000000) || (data.parent().child('dueAt').isNumber() && newData.val() >= data.parent().child('dueAt').val() + 2592000000))"
+        },
         "members": {
           "$uid": {
             ".write": "auth != null && $uid === auth.uid && data.parent().parent().exists() && !data.exists()",
-            ".validate": "newData.isNumber()"
+            ".validate": "newData.isNumber() && ($uid === auth.uid || $uid === newData.parent().parent().child('createdBy').val() || (newData.parent().parent().child('spunFrom').isString() && root.child('spaces').child(newData.parent().parent().child('spunFrom').val()).child('members').child($uid).exists() && root.child('spaces').child(newData.parent().parent().child('spunFrom').val()).child('members').child(auth.uid).exists()))"
           }
         }
       }
@@ -47,7 +61,9 @@
     "userSpaces": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
-        ".write": "auth != null && auth.uid === $uid"
+        "$sid": {
+          ".write": "auth != null && (auth.uid === $uid || (newData.exists() && root.child('spaces').child($sid).child('members').child($uid).exists() && root.child('spaces').child($sid).child('createdBy').val() === auth.uid) || (!newData.exists() && (!root.child('spaces').child($sid).exists() || (root.child('spaces').child($sid).child('members').child(auth.uid).exists() && ((root.child('spaces').child($sid).child('dueAt').isNumber() && root.child('spaces').child($sid).child('dueAt').val() + 2592000000 <= now) || (root.child('spaces').child($sid).child('expiresAt').isNumber() && root.child('spaces').child($sid).child('expiresAt').val() <= now && (!root.child('spaces').child($sid).child('dueAt').exists() || root.child('spaces').child($sid).child('expiresAt').val() >= root.child('spaces').child($sid).child('dueAt').val() + 2592000000)))))))"
+        }
       }
     },
     "presence": {
@@ -110,6 +126,7 @@
     "chat": {
       "$sid": {
         ".read": "auth != null && root.child('spaces').child($sid).child('members').child(auth.uid).exists()",
+        ".write": "auth != null && !newData.exists() && root.child('spaces').child($sid).child('members').child(auth.uid).exists() && ((root.child('spaces').child($sid).child('dueAt').isNumber() && root.child('spaces').child($sid).child('dueAt').val() + 2592000000 <= now) || (root.child('spaces').child($sid).child('expiresAt').isNumber() && root.child('spaces').child($sid).child('expiresAt').val() <= now && (!root.child('spaces').child($sid).child('dueAt').exists() || root.child('spaces').child($sid).child('expiresAt').val() >= root.child('spaces').child($sid).child('dueAt').val() + 2592000000)))",
         ".indexOn": [
           "at"
         ],
@@ -122,6 +139,7 @@
     "chatRead": {
       "$sid": {
         ".read": "auth != null && root.child('spaces').child($sid).child('members').child(auth.uid).exists()",
+        ".write": "auth != null && !newData.exists() && root.child('spaces').child($sid).child('members').child(auth.uid).exists() && ((root.child('spaces').child($sid).child('dueAt').isNumber() && root.child('spaces').child($sid).child('dueAt').val() + 2592000000 <= now) || (root.child('spaces').child($sid).child('expiresAt').isNumber() && root.child('spaces').child($sid).child('expiresAt').val() <= now && (!root.child('spaces').child($sid).child('dueAt').exists() || root.child('spaces').child($sid).child('expiresAt').val() >= root.child('spaces').child($sid).child('dueAt').val() + 2592000000)))",
         "$uid": {
           ".write": "auth != null && root.child('spaces').child($sid).child('members').child(auth.uid).exists() && auth.uid === $uid",
           ".validate": "newData.isNumber()"

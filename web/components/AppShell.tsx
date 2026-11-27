@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Wobble } from "./Wobble";
 
@@ -33,13 +34,20 @@ export function AppShell({
 }) {
   // Library and stats aren't built yet; the tabs just move the highlight, as in the sandbox.
   const [tab, setTab] = useState<Tab>("study");
+  const pathname = usePathname();
+  const router = useRouter();
+  const activeTab: Tab | null = pathname === "/archive" ? null : tab;
+  const pickTab = (t: Tab) => {
+    setTab(t);
+    if (t === "study" && pathname !== "/study") router.push("/study");
+  };
   return (
     <div className={`shell ${bottomBar ? "" : "no-bottombar"} ${className}`}>
       <aside className="sidebar">
         <Link href="/study" className="hand logo">
           perch
         </Link>
-        <Tabs tab={tab} onChange={setTab} where="side" />
+        <Tabs tab={activeTab} onChange={pickTab} where="side" />
         <div className="side-mid">{side}</div>
         {sideFoot}
       </aside>
@@ -49,14 +57,14 @@ export function AppShell({
 
       {bottomBar && (
         <nav className="bottombar">
-          <Tabs tab={tab} onChange={setTab} where="bottom" />
+          <Tabs tab={activeTab} onChange={pickTab} where="bottom" />
         </nav>
       )}
     </div>
   );
 }
 
-function Tabs({ tab, onChange, where }: { tab: Tab; onChange: (t: Tab) => void; where: "side" | "bottom" }) {
+function Tabs({ tab, onChange, where }: { tab: Tab | null; onChange: (t: Tab) => void; where: "side" | "bottom" }) {
   return (
     <div className={`tabs tabs-${where}`} role="tablist">
       {TABS.map((t) => (

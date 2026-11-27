@@ -47,6 +47,7 @@ const ZOOM_MAX = 4;
 const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
 
 const KIND_LABEL: Record<HungFile["kind"], string> = { pdf: "PDF", image: "Photo", text: "Notes", deck: "Flashcards" };
+const KIND_EXT: Record<HungFile["kind"], string> = { pdf: "pdf", image: "png", text: "txt", deck: "json" };
 
 export function Reader({
   spaceId,
@@ -55,6 +56,7 @@ export function Reader({
   people,
   onClose,
   dock,
+  isFinished = false,
 }: {
   spaceId: string;
   file: HungFile;
@@ -63,6 +65,7 @@ export function Reader({
   onClose: () => void;
   /** The branch and Talk, docked along the bottom (while sitting). */
   dock?: React.ReactNode;
+  isFinished?: boolean;
 }) {
   const [blob, setBlob] = useState<Blob | null>(null);
   const [missing, setMissing] = useState(false);
@@ -231,6 +234,16 @@ export function Reader({
   };
 
   const who = file.by === me ? "you" : (people[file.by]?.name ?? "someone");
+  const download = () => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    const ext = blob.type === "image/jpeg" ? "jpg" : blob.type === "image/webp" ? "webp" : KIND_EXT[file.kind];
+    a.download = `${file.name}.${ext}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
 
   return (
     <div className={`reader-scrim ${dock ? "is-docked" : ""}`} onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -262,7 +275,12 @@ export function Reader({
                 )}
               </div>
             )}
-            {file.kind === "pdf" && (
+            {blob && file.kind !== "deck" && (
+              <Chip seedKey="rd:dl" on={false} onClick={download}>
+                Download
+              </Chip>
+            )}
+            {!isFinished && file.kind === "pdf" && (
               <Chip seedKey="rd:mark" on={!!tool} onClick={() => (tool ? setTool(null) : pick({ kind: "pen", color: penColor }))}>
                 {tool ? "Done marking" : "Mark it up"}
               </Chip>
@@ -271,11 +289,11 @@ export function Reader({
               <Chip seedKey="rd:deck" on={false} onClick={() => setDeckMode((m) => (m === "cram" ? "list" : "cram"))}>
                 {deckMode === "cram" ? "See all cards" : "Back to cramming"}
               </Chip>
-            ) : file.kind === "text" ? (
+            ) : !isFinished && file.kind === "text" ? (
               <Chip seedKey="rd:sel" on={false} onClick={putSelection}>
                 Put selection on the board
               </Chip>
-            ) : (
+            ) : !isFinished ? (
               <Chip
                 seedKey="rd:snip"
                 on={snipping}
@@ -286,8 +304,8 @@ export function Reader({
               >
                 {snipping ? "Stop snipping" : "Snip to whiteboard"}
               </Chip>
-            )}
-            {file.by === me && (
+            ) : null}
+            {!isFinished && file.by === me && (
               <button
                 type="button"
                 className="onb-link reader-down"

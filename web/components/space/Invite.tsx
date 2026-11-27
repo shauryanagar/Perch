@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth/context";
 import { hasProfile } from "@/lib/auth/types";
 import { dueLabel } from "@/lib/dates";
-import { shortTask, usePeople, useSpace } from "@/lib/store/spaces";
+import { isFinishedSpace, shortTask, usePeople, useSpace } from "@/lib/store/spaces";
 import { MAX_BIRDS } from "@/lib/store/types";
 import { BackButton } from "@/components/BackButton";
 import { PillButton } from "@/components/PillButton";
@@ -30,7 +30,10 @@ export function Invite({ id }: { id: string }) {
   useEffect(() => {
     if (ready && !hasProfile(user)) router.replace("/");
   }, [ready, user, router]);
-  if (!ready || !hasProfile(user) || !space) return null;
+  useEffect(() => {
+    if (space && isFinishedSpace(space)) router.replace(`/space/${space.id}`);
+  }, [space, router]);
+  if (!ready || !hasProfile(user) || !space || isFinishedSpace(space)) return null;
 
   const link = `${origin}/s/${space.code}`;
   const message = `doing ${space.course}, perch with me\n${link}`;

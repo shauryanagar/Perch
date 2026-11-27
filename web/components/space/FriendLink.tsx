@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/auth/context";
 import { hasProfile } from "@/lib/auth/types";
 import { dueLabel, duration } from "@/lib/dates";
 import type { BirdHandle } from "@/lib/bird3d/stage";
-import { joinSpace, sit, spaceTitle, useNow, usePeople, usePresence, useSpaceByCode } from "@/lib/store/spaces";
+import { joinSpace, isFinishedSpace, sit, spaceTitle, useNow, usePeople, usePresence, useSpaceByCode } from "@/lib/store/spaces";
 import { MAX_BIRDS } from "@/lib/store/types";
 import { joinNames, sittersOf } from "@/lib/store/views";
 import { Bird } from "@/components/Bird";
@@ -55,8 +55,10 @@ export function FriendLink({ code }: { code: string }) {
     ? `${joinNames(sitters.map((u) => people[u]?.name ?? "someone"))} ${sitters.length > 1 ? "are" : "is"} doing`
     : `${host}'s doing`;
   const isFull = space.members.length >= MAX_BIRDS;
+  const finished = isFinishedSpace(space, now);
 
   const go = () => {
+    if (finished) return;
     if (!signedIn) return router.push(`/?next=${encodeURIComponent(`/s/${code}`)}`);
     const r = joinSpace(space.id, user.uid);
     if (r === "full") return setFull(true);
@@ -64,6 +66,18 @@ export function FriendLink({ code }: { code: string }) {
     sit(space.id, user.uid);
     router.push(`/space/${space.id}`);
   };
+
+  if (finished) {
+    return (
+      <main className="flow friend">
+        <span className="hand friend-logo">perch</span>
+        <div className="friend-head">
+          <h1 className="hand flow-title">{spaceTitle(space)} wrapped up</h1>
+          <p className="flow-sub">This branch is finished, {dueLabel(space.due)}.</p>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="flow friend">

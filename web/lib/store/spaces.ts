@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { increment, onValue, ref, set, update } from "firebase/database";
 import { fbDb } from "@/lib/firebase/app";
 import type { User } from "@/lib/auth/types";
+import { ARCHIVE_MS, dueEndMs } from "@/lib/dates";
 import { deleteBlob } from "./blobs";
 import { peek, rewatch, serverNow, useLoaded, usePath, usePaths } from "./live";
 import { MAX_BIRDS, type HungFile, type Presence, type Sitting, type Space } from "./types";
@@ -51,6 +52,15 @@ export function shortTask(task: string) {
 
 export const spaceTitle = (s: Pick<Space, "course" | "task">) => `${s.course}: ${shortTask(s.task)}`;
 
+/** "Quiz 9" → "Quiz 10", "Quiz 9?" → "Quiz 10?", "Midterm" → "Midterm 2". */
+export function incrementTask(task: string) {
+  const t = task.trim();
+  if (!t) return "";
+  const m = t.match(/^(.*?)(\d+)([^\d]*)$/);
+  if (m) return `${m[1]}${Number(m[2]) + 1}${m[3]}`;
+  return `${t} 2`;
+}
+
 function slug(course: string, task: string) {
   const c = course.toLowerCase().replace(/[^a-z0-9]/g, "");
   const words = task.toLowerCase().split(/\s+/).filter(Boolean);
@@ -60,6 +70,83 @@ function slug(course: string, task: string) {
       : (words[0] ?? "").replace(/[^a-z0-9]/g, "").slice(0, 8);
   // A random tail so two MATH 137 A9 spaces don't collide (and so links can't be guessed).
   return [c, t, Math.random().toString(36).slice(2, 7)].filter(Boolean).join("-");
+}
+
+// ───────────── lifecycle (finished + 30-day expiry) ─────────────
+
+export function finishedAtOf(s: Pick<Space, "due" | "dueAt" | "finishedAt">): number {
+  return s.finishedAt ?? s.dueAt ?? dueEndMs(s.due);
+}
+
+/** Always at least 30 full days after finishing. */
+export function expiresAtOf(s: Pick<Space, "due" | "dueAt" | "finishedAt" | "expiresAt">): number {
+  const fin = finishedAtOf(s);
+  return Math.max(s.expiresAt ?? 0, fin + ARCHIVE_MS);
+}
+
+export function isFinishedSpace(s: Pick<Space, "due" | "dueAt" | "finishedAt">, now = serverNow()): boolean {
+  return now >= finishedAtOf(s);
+}
+
+export function isExpiredSpace(s: Pick<Space, "due" | "dueAt" | "finishedAt" | "expiresAt">, now = serverNow()): boolean {
+  const fin = finishedAtOf(s);
+  const exp = expiresAtOf(s);
+  return exp - fin >= ARCHIVE_MS && now >= exp;
+}
+
+const stampedIds = new Set<string>();
+export async function stampFinishedSpace(s: Space, now = serverNow()) {
+  if (!isFinishedSpace(s, now)) return;
+  if (s.finishedAt != null && s.expiresAt != null) return;
+  if (stampedIds.has(s.id)) return;
+  stampedIds.add(s.id);
+  const fin = Math.min(now, finishedAtOf(s));
+  const exp = Math.max(expiresAtOf(s), fin + ARCHIVE_MS);
+  const updates: Record<string, unknown> = {};
+  if (s.finishedAt == null) updates[`${P.space(s.id)}/finishedAt`] = fin;
+  if (s.expiresAt == null) updates[`${P.space(s.id)}/expiresAt`] = exp;
+  if (Object.keys(updates).length) await write(updates);
+}
+
+const purgedIds = new Set<string>();
+/** Strictly verifies 30 full days have elapsed after finishing before deleting from RTDB. */
+export async function purgeExpiredSpace(s: Space, now = serverNow()) {
+  const fin = finishedAtOf(s);
+  const exp = expiresAtOf(s);
+  if (exp - fin < ARCHIVE_MS || now < exp) return;
+  if (purgedIds.has(s.id)) return;
+  purgedIds.add(s.id);
+  try {
+    // Ensure expiresAt exists on legacy spaces without dueAt so security rules can verify 30 days.
+    if (!s.dueAt && (s.finishedAt == null || s.expiresAt == null)) {
+      const safeFin = Math.min(now - ARCHIVE_MS, fin);
+      const safeExp = safeFin + ARCHIVE_MS;
+      if (now < safeExp) return;
+      await write({
+        ...(s.finishedAt == null ? { [`${P.space(s.id)}/finishedAt`]: safeFin } : {}),
+        ...(s.expiresAt == null ? { [`${P.space(s.id)}/expiresAt`]: safeExp } : {}),
+      });
+    }
+    const children: Record<string, null> = {
+      [P.presence(s.id)]: null,
+      [P.totals(s.id)]: null,
+      [`sessions/${s.id}`]: null,
+      [P.files(s.id)]: null,
+      [`boards/${s.id}`]: null,
+      [`marks/${s.id}`]: null,
+      [`blobs/${s.id}`]: null,
+      [`chat/${s.id}`]: null,
+      [`chatRead/${s.id}`]: null,
+      [`live/${s.id}`]: null,
+      [`calls/${s.id}`]: null,
+      [P.code(s.code)]: null,
+    };
+    for (const uid of s.members) children[`${P.mine(uid)}/${s.id}`] = null;
+    await update(ref(fbDb()), children);
+    await update(ref(fbDb()), { [P.space(s.id)]: null });
+  } catch {
+    purgedIds.delete(s.id);
+  }
 }
 
 // ───────────── spaces ─────────────
@@ -81,20 +168,37 @@ function toSpace(raw: RawSpace | null | undefined): Space | null {
   return s;
 }
 
-export function createSpace(input: { course: string; task: string; due: string }, by: string): Space {
+export function createSpace(
+  input: { course: string; task: string; due: string; members?: string[]; spunFrom?: string },
+  by: string,
+): Space {
   const now = serverNow();
+  const extras = [...new Set((input.members ?? []).filter((uid) => uid && uid !== by))].slice(0, MAX_BIRDS - 1);
+  const membersMap: Record<string, number> = { [by]: now };
+  extras.forEach((uid, i) => {
+    membersMap[uid] = now + i + 1;
+  });
   const raw: RawSpace = {
     id: `s-${uid8()}${Math.random().toString(36).slice(2, 8)}`,
     code: slug(input.course, input.task),
     course: input.course.trim().toUpperCase(),
     task: input.task.trim(),
     due: input.due,
+    dueAt: dueEndMs(input.due),
+    ...(input.spunFrom ? { spunFrom: input.spunFrom } : {}),
     createdBy: by,
     createdAt: now,
-    members: { [by]: now },
+    members: membersMap,
   };
-  write({ [P.space(raw.id)]: raw, [P.code(raw.code)]: raw.id, [`${P.mine(by)}/${raw.id}`]: true });
-  return { ...raw, members: [by] };
+  const primary = write({ [P.space(raw.id)]: raw, [P.code(raw.code)]: raw.id, [`${P.mine(by)}/${raw.id}`]: true });
+  if (extras.length) {
+    primary.then(() => {
+      const extraWrites: Record<string, true> = {};
+      for (const uid of extras) extraWrites[`${P.mine(uid)}/${raw.id}`] = true;
+      write(extraWrites);
+    });
+  }
+  return { ...raw, members: [by, ...extras] };
 }
 
 /** Uses the copy of the space this tab is already showing (the link page), so it answers at once. */
@@ -109,23 +213,62 @@ export function joinSpace(id: string, uid: string): "ok" | "full" | "missing" {
 
 const NO_IDS: Record<string, true> = {};
 
-export function useSpaces(uid: string | undefined): Space[] {
+/** All non-expired spaces (active + archived), triggering 30-day cleanup for any expired ones. */
+export function useAllSpaces(uid: string | undefined): Space[] {
   const ids = usePath<Record<string, true>>(uid ? P.mine(uid) : null, NO_IDS);
   const paths = useMemo(() => Object.keys(ids).sort().map(P.space), [ids]);
   const raws = usePaths<RawSpace>(paths);
-  return useMemo(
+  const now = useNow(60_000);
+  const list = useMemo(
     () =>
       Object.values(raws)
         .map(toSpace)
-        .filter((s): s is Space => !!s)
+        .filter((s): s is Space => !!s),
+    [raws],
+  );
+  useEffect(() => {
+    for (const s of list) {
+      if (isExpiredSpace(s, now)) purgeExpiredSpace(s, now);
+    }
+  }, [list, now]);
+  return useMemo(() => list.filter((s) => !isExpiredSpace(s, now)), [list, now]);
+}
+
+/** Active (unfinished, non-expired) spaces, soonest deadline first. */
+export function useSpaces(uid: string | undefined): Space[] {
+  const all = useAllSpaces(uid);
+  const now = useNow(60_000);
+  return useMemo(
+    () =>
+      all
+        .filter((s) => !isFinishedSpace(s, now))
         // Soonest deadline first; that's what you'll open.
         .sort((a, b) => a.due.localeCompare(b.due) || a.createdAt - b.createdAt),
-    [raws],
+    [all, now],
+  );
+}
+
+/** Finished spaces within the 30-day retention window, most recently finished first. */
+export function useArchivedSpaces(uid: string | undefined): Space[] {
+  const all = useAllSpaces(uid);
+  const now = useNow(60_000);
+  return useMemo(
+    () =>
+      all
+        .filter((s) => isFinishedSpace(s, now))
+        .sort((a, b) => finishedAtOf(b) - finishedAtOf(a) || b.createdAt - a.createdAt),
+    [all, now],
   );
 }
 
 export function useSpace(id: string | undefined): Space | null {
-  return toSpace(usePath<RawSpace | null>(id ? P.space(id) : null, null));
+  const s = toSpace(usePath<RawSpace | null>(id ? P.space(id) : null, null));
+  const now = useNow(60_000);
+  const expired = !!s && isExpiredSpace(s, now);
+  useEffect(() => {
+    if (s && expired) purgeExpiredSpace(s, now);
+  }, [s, expired, now]);
+  return expired ? null : s;
 }
 
 /** False while we're still asking; lets a screen wait instead of saying "not here". */
@@ -135,7 +278,7 @@ export function useSpaceByCode(code: string | undefined): { space: Space | null;
   const codePath = code ? P.code(code) : null;
   const id = usePath<string | null>(codePath, null);
   const codeLoaded = useLoaded(codePath);
-  const space = toSpace(usePath<RawSpace | null>(id ? P.space(id) : null, null));
+  const space = useSpace(id ?? undefined);
   const spaceLoaded = useLoaded(id ? P.space(id) : null);
   return { space, loaded: codeLoaded && (!id || spaceLoaded) };
 }

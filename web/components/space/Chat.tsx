@@ -32,6 +32,7 @@ export function Chat({
   voice,
   onClose,
   peek = false,
+  isFinished = false,
 }: {
   space: Space;
   me: string;
@@ -43,11 +44,13 @@ export function Chat({
   voice?: Voice;
   onClose?: () => void;
   peek?: boolean;
+  isFinished?: boolean;
 }) {
   const messages = useChat(space.id);
   const [text, setText] = useState("");
   const list = useRef<HTMLOListElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const readOnly = peek || isFinished;
 
   const rows = useMemo(() => {
     const asides = chatAsides(space, presence, sessions, people, me, messages, now);
@@ -69,16 +72,17 @@ export function Chat({
   // Having it open is having read it.
   const newest = messages.at(-1)?.at ?? 0;
   useEffect(() => {
-    if (!peek && newest) markRead(space.id, me);
-  }, [peek, newest, space.id, me]);
+    if (!readOnly && newest) markRead(space.id, me);
+  }, [readOnly, newest, space.id, me]);
 
   useEffect(() => {
-    if (!peek && window.matchMedia("(hover: hover)").matches) input.current?.focus();
-  }, [peek]);
+    if (!readOnly && window.matchMedia("(hover: hover)").matches) input.current?.focus();
+  }, [readOnly]);
 
   const recording = voice?.mode === "note";
   const send = (e: React.FormEvent) => {
     e.preventDefault();
+    if (readOnly) return;
     if (recording) return voice.stop();
     if (!text.trim()) return;
     sendText(space.id, me, text);
@@ -86,10 +90,10 @@ export function Chat({
     pinned.current = true;
   };
 
-  const status = voice && (voice.mode !== "idle" || voice.error || voice.talkers.length) ? voiceLine(voice, people).text : null;
+  const status = !readOnly && voice && (voice.mode !== "idle" || voice.error || voice.talkers.length) ? voiceLine(voice, people).text : null;
 
   return (
-    <section className={`chat ${peek ? "chat-peek" : "chat-panel"}`} aria-label="Chat">
+    <section className={`chat ${peek ? "chat-peek" : isFinished ? "chat-finished" : "chat-panel"}`} aria-label="Chat">
       <div className="chat-head">
         <h2 className="hand sec-title">chat</h2>
         {onClose && (
@@ -109,7 +113,11 @@ export function Chat({
           pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
         }}
       >
-        {rows.length === 0 && <li className="hand chat-event chat-quiet">{peek ? "Nobody's said anything yet." : "Quiet so far. Say something."}</li>}
+        {rows.length === 0 && (
+          <li className="hand chat-event chat-quiet">
+            {isFinished ? "Quiet branch. Nobody said anything." : peek ? "Nobody's said anything yet." : "Quiet so far. Say something."}
+          </li>
+        )}
         {rows.map((r) => {
           if (!r.msg) {
             return (
@@ -125,7 +133,7 @@ export function Chat({
             <li key={r.key} className={`chat-row ${mine ? "is-mine" : ""}`}>
               {!mine && <span className="chat-dot" style={{ "--dot": who?.color ?? "#7f889b" } as React.CSSProperties} aria-hidden />}
               {m.voice ? (
-                <VoiceNote spaceId={space.id} msg={m} label={`${peek ? "Play " : ""}${mine ? "Your" : `${who?.name ?? "Someone"}'s`} voice note`} />
+                <VoiceNote spaceId={space.id} msg={m} label={`${readOnly ? "Play " : ""}${mine ? "Your" : `${who?.name ?? "Someone"}'s`} voice note`} />
               ) : (
                 <div className="chat-bubble">
                   {!mine && <span className="chat-name">{who?.name ?? "Someone"}</span>}
@@ -137,7 +145,7 @@ export function Chat({
         })}
       </ol>
 
-      {!peek && voice && (
+      {!readOnly && voice && (
         <>
           {status && (
             <p className="hand chat-status" aria-live="polite">

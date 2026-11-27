@@ -59,6 +59,7 @@ export function Whiteboard({
   title = "whiteboard",
   docTitle = "Whiteboard",
   startInDoc = false,
+  isFinished = false,
 }: {
   spaceId: string;
   me: string;
@@ -71,14 +72,17 @@ export function Whiteboard({
   /** Heading (and file name) when the board's words are read or saved as a doc. */
   docTitle?: string;
   startInDoc?: boolean;
+  isFinished?: boolean;
 }) {
   const board = useBoard(spaceId);
-  const readOnly = variant === "preview";
+  const isPreview = variant === "preview";
+  const readOnly = isPreview || isFinished;
+  const canNav = !isPreview;
   const [tool, setTool] = useState<Tool>("pen");
   const [color, setColor] = useState<string>(MARKERS[0].hex);
   const [palette, setPalette] = useState(false);
   // Doc view: just the typed words, top to bottom, as a page you can edit and save.
-  const [doc, setDoc] = useState(startInDoc && variant !== "preview");
+  const [doc, setDoc] = useState(startInDoc && !isPreview);
   const docRef = useRef(doc);
   docRef.current = doc;
   const myName = people[me]?.name ?? "Someone";
@@ -114,7 +118,7 @@ export function Whiteboard({
   useEffect(() => setCam((c) => c), [size, setCam]);
 
   // The little preview shows everything that's on the board, however far out it was drawn.
-  const previewCam = useMemo(() => (readOnly && size.w ? fitAll(board, size.w, size.h) : null), [readOnly, board, size]);
+  const previewCam = useMemo(() => (isPreview && size.w ? fitAll(board, size.w, size.h) : null), [isPreview, board, size]);
   const c = previewCam ?? cam;
   const { k, ox, oy } = size.w ? view(c, size.w, size.h) : { k: 0, ox: 0, oy: 0 };
   const vRef = useRef({ k, ox, oy });
@@ -661,7 +665,7 @@ export function Whiteboard({
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (readOnly || !size.w) return;
+    if (!canNav || !size.w) return;
     const target = e.target as HTMLElement;
     if (target.closest("[data-board-ui]")) return;
     const sp = local(e);
@@ -677,6 +681,13 @@ export function Whiteboard({
       return;
     }
     if (pointers.current.size > 2) return;
+
+    if (readOnly) {
+      if (e.button > 1) return;
+      gesture.current = { kind: "pan", x0: sp.x, y0: sp.y, cam0: camRef.current, id: e.pointerId };
+      setPanning(true);
+      return;
+    }
 
     // Tapping off the box you're typing in just finishes it.
     if (editing) {
@@ -730,7 +741,7 @@ export function Whiteboard({
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
-    if (readOnly) return;
+    if (!canNav) return;
     const sp = local(e);
     const p = toBoard(e);
     hover.current = p;
@@ -753,6 +764,7 @@ export function Whiteboard({
       setCam({ ...g.cam0, cx: g.cam0.cx - (sp.x - g.x0) / k, cy: g.cam0.cy - (sp.y - g.y0) / k });
       return;
     }
+    if (readOnly) return;
     if (g?.kind === "item") {
       moveDrag(p);
       return;
@@ -807,7 +819,7 @@ export function Whiteboard({
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
-    if (readOnly) return;
+    if (!canNav) return;
     pointers.current.delete(e.pointerId);
     const g = gesture.current;
     if (g?.kind === "pinch") {
@@ -819,7 +831,7 @@ export function Whiteboard({
     if (g) {
       if (pointers.current.size === 0) gesture.current = null;
       if (g.kind === "pan") setPanning(spaceHeld.current);
-      if (g.kind === "item") {
+      if (!readOnly && g.kind === "item") {
         const moved = endDrag();
         if (!moved && g.textId) {
           const it = board.items.find((x) => x.id === g.textId);
@@ -831,6 +843,7 @@ export function Whiteboard({
       }
       return;
     }
+    if (readOnly) return;
 
     if (tool === "erase") {
       if (erasing.current) {
@@ -898,7 +911,7 @@ export function Whiteboard({
   // In the panel, plain scrolling still scrolls the page, so the board can't trap you.
   useEffect(() => {
     const el = surfaceRef.current;
-    if (!el || readOnly) return;
+    if (!el || !canNav) return;
     const onWheel = (e: WheelEvent) => {
       const { w, h } = sizeRef.current;
       const r = el.getBoundingClientRect();
@@ -934,7 +947,7 @@ export function Whiteboard({
       el.removeEventListener("gesturestart", onGStart);
       el.removeEventListener("gesturechange", onGChange);
     };
-  }, [readOnly, variant, setCam]);
+  }, [canNav, variant, setCam]);
 
   const zoomBy = (f: number) => {
     const { w, h } = sizeRef.current;
@@ -943,14 +956,14 @@ export function Whiteboard({
 
   // Keys: ⌘Z undo, space-drag to move, ⌘+/⌘− zoom (full screen), and just start typing to write.
   useEffect(() => {
-    if (readOnly) return;
+    if (!canNav) return;
     const inField = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.("input,textarea,select,[contenteditable='true']");
     const onKey = (e: KeyboardEvent) => {
       if (inField(e.target)) return;
       // The panel stays mounted under the full-screen board; only the one on top listens.
       if (variant !== "big" && document.querySelector(".wb-big")) return;
       const mod = e.metaKey || e.ctrlKey;
-      if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) {
+      if (!readOnly && mod && e.key.toLowerCase() === "z" && !e.shiftKey) {
         e.preventDefault();
         undo();
         return;
@@ -962,7 +975,7 @@ export function Whiteboard({
         else zoomBy(e.key === "-" ? 1 / 1.25 : 1.25);
         return;
       }
-      if (e.key === " " && (hover.current || variant === "big")) {
+      if (!readOnly && e.key === " " && (hover.current || variant === "big")) {
         e.preventDefault();
         if (!spaceHeld.current) {
           spaceHeld.current = true;
@@ -971,7 +984,7 @@ export function Whiteboard({
         return;
       }
       // Typing with the pointer over the board starts a text box right there. No tool switching.
-      if (!mod && !e.altKey && e.key.length === 1 && !editing && (hover.current || variant === "big")) {
+      if (!readOnly && !mod && !e.altKey && e.key.length === 1 && !editing && (hover.current || variant === "big")) {
         e.preventDefault();
         const { w, h } = sizeRef.current;
         const { k, ox, oy } = vRef.current;
@@ -992,7 +1005,7 @@ export function Whiteboard({
       window.removeEventListener("keyup", onUp);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [readOnly, variant, undo, editing, newBox, setCam]);
+  }, [canNav, readOnly, variant, undo, editing, newBox, setCam]);
 
   // ── photos ──
   const photoRef = useRef<HTMLInputElement>(null);
@@ -1017,7 +1030,15 @@ export function Whiteboard({
   // A couple of old smudges that never quite came off (seeded, so they stay put).
   const smudges = useBoardSmudges(spaceId);
 
-  const tools = !readOnly && (
+  const tools = readOnly ? (
+    canNav && (
+      <div className="wb-tools" data-board-ui>
+        <ToolChip on={false} onClick={() => toggleDoc(true)} seedKey="wb:doc">
+          Doc
+        </ToolChip>
+      </div>
+    )
+  ) : (
     <div className="wb-tools" data-board-ui>
       <div className="wb-color-wrap">
         <button
@@ -1084,7 +1105,7 @@ export function Whiteboard({
       </ToolChip>
     </div>
   );
-  const docTools = !readOnly && (
+  const docTools = canNav && (
     <div className="wb-tools" data-board-ui>
       <ToolChip on={false} onClick={() => exportPdf()} seedKey="wb:pdf">
         Save as PDF
@@ -1162,9 +1183,10 @@ export function Whiteboard({
           className="wb-doc-page"
           // Clicking the page past the last paragraph keeps writing, like any doc.
           onMouseDown={(e) => {
-            if (!(e.target as HTMLElement).closest(".wb-doc-block") && editingRef.current) e.preventDefault();
+            if (!readOnly && !(e.target as HTMLElement).closest(".wb-doc-block") && editingRef.current) e.preventDefault();
           }}
           onClick={(e) => {
+            if (readOnly) return;
             if ((e.target as HTMLElement).closest(".wb-doc-block")) return;
             const last = docItems[docItems.length - 1];
             if (last && editingRef.current === last.id) {
@@ -1187,13 +1209,14 @@ export function Whiteboard({
             <DocBlock
               key={it.id}
               item={it}
-              editing={editing === it.id}
+              editing={!readOnly && editing === it.id}
               lockedBy={lockedBy.get(it.id)}
               editorRef={editorRef}
               caretAt={caretAt}
               onInput={(html) => onTextInput(it.id, html)}
               onDone={() => stopEditing(it.id)}
               onOpen={(e) => {
+                if (readOnly) return;
                 const who = lockedBy.get(it.id);
                 if (who) return say(`${who.name}'s typing in that one`);
                 caretAt.current = textOffsetAt(e.currentTarget as HTMLElement, e.clientX, e.clientY);
@@ -1201,7 +1224,11 @@ export function Whiteboard({
               }}
             />
           ))}
-          {!docItems.length && <p className="hand wb-doc-empty">Nothing&apos;s typed on the board yet. Click here and start writing.</p>}
+          {!docItems.length && (
+            <p className="hand wb-doc-empty">
+              {readOnly ? "Nothing was typed on the board." : "Nothing's typed on the board yet. Click here and start writing."}
+            </p>
+          )}
         </article>
       </div>
       {aside && (
@@ -1216,7 +1243,7 @@ export function Whiteboard({
   const pct = Math.round(cam.z * 100);
 
   return (
-    <div className={`wb wb-${variant} tool-${tool} ${editing ? "is-editing" : ""} ${panning ? "is-panning" : ""}`}>
+    <div className={`wb wb-${variant} tool-${readOnly ? "move" : tool} ${editing ? "is-editing" : ""} ${panning ? "is-panning" : ""} ${isFinished ? "is-finished" : ""}`}>
       {variant !== "preview" && (
         <div className="wb-head">
           <h2 className="hand wb-title">{title}</h2>
@@ -1228,15 +1255,31 @@ export function Whiteboard({
       <div className="wb-fit" hidden={doc}>
         <div
           ref={surfaceRef}
-          className="wb-surface"
+          className={`wb-surface ${isPreview && onOpenBig ? "is-clickable" : ""}`}
+          onClick={() => isPreview && onOpenBig?.(false)}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
           onPointerLeave={onPointerLeave}
           onContextMenu={(e) => !readOnly && e.preventDefault()}
-          role={readOnly ? "img" : undefined}
-          aria-label={readOnly ? "The whiteboard" : "Whiteboard. Draw with a mouse, finger or pen. Double-click, or just start typing, to write."}
+          role={isPreview ? (onOpenBig ? "button" : "img") : undefined}
+          tabIndex={isPreview && onOpenBig ? 0 : undefined}
+          onKeyDown={(e) => {
+            if (isPreview && onOpenBig && (e.key === "Enter" || e.key === " ")) {
+              e.preventDefault();
+              onOpenBig(false);
+            }
+          }}
+          aria-label={
+            isPreview
+              ? onOpenBig
+                ? "Inspect the whiteboard"
+                : "The whiteboard"
+              : readOnly
+                ? "Whiteboard, read only. Drag to move around, pinch or scroll to zoom."
+                : "Whiteboard. Draw with a mouse, finger or pen. Double-click, or just start typing, to write."
+          }
         >
           {/* The board itself, in board units, moved by your camera. Taped photos and typed words sit under the ink. */}
           {size.w > 0 && !doc && (
@@ -1282,7 +1325,7 @@ export function Whiteboard({
           )}
           <canvas ref={inkRef} className="wb-ink" aria-hidden />
           <canvas ref={liveRef} className="wb-live" aria-hidden />
-          {!readOnly && (
+          {canNav && (
             <div className="wb-zoom" data-board-ui>
               <button type="button" onClick={() => zoomBy(1 / 1.25)} aria-label="Zoom out">
                 −
@@ -1311,7 +1354,7 @@ export function Whiteboard({
               {aside}
             </span>
           )}
-          {readOnly && empty && <span className="hand wb-empty">Clean board. Nobody&apos;s written on it yet.</span>}
+          {readOnly && empty && <span className="hand wb-empty">{isFinished ? "Clean board. Nobody wrote on it." : "Clean board. Nobody's written on it yet."}</span>}
         </div>
       </div>
     </div>

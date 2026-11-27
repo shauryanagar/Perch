@@ -5,14 +5,19 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth/context";
 import { hasProfile } from "@/lib/auth/types";
-import { clock, dueLabel, dueLong, duration } from "@/lib/dates";
+import { clock, dueLabel, dueLong, duration, expiryLabel } from "@/lib/dates";
 import {
+  expiresAtOf,
+  finishedAtOf,
   flyOff,
+  isFinishedSpace,
   isSitting,
   reapStale,
   sit,
   spaceTitle,
   shortTask,
+  stampFinishedSpace,
+  useAllSpaces,
   useFiles,
   useNow,
   usePeople,
@@ -30,11 +35,13 @@ import { sittersOf } from "@/lib/store/views";
 import { useWide } from "@/lib/useWide";
 import { AppShell } from "@/components/AppShell";
 import { Chat } from "./Chat";
+import { Confetti } from "./Confetti";
 import { Talk } from "./Talk";
 import { BackButton } from "@/components/BackButton";
 import { PillButton } from "@/components/PillButton";
 import { HungUp } from "./HungUp";
 import { Perchers, type Percher } from "./Perchers";
+import { Podium, type PodiumEntry } from "./Podium";
 import { Points } from "./Points";
 import { EdgeSheet } from "@/components/EdgeSheet";
 import { Reader } from "./Reader";
@@ -59,7 +66,8 @@ export function SpacePage({ id }: { id: string }) {
   const space = useSpace(id);
   const spaceLoaded = useSpaceLoaded(id);
   const spaces = useSpaces(user?.uid);
-  const spaceIds = useMemo(() => spaces.map((s) => s.id), [spaces]);
+  const allSpaces = useAllSpaces(user?.uid);
+  const spaceIds = useMemo(() => allSpaces.map((s) => s.id), [allSpaces]);
   const presence = usePresence(id);
   const totals = useTotals(id);
   const files = useFiles(id);
@@ -67,6 +75,7 @@ export function SpacePage({ id }: { id: string }) {
   const people = usePeople();
   const now = useNow(15_000);
   const wide = useWide();
+  const finished = !!space && isFinishedSpace(space, now);
 
   const [ended, setEnded] = useState<Sitting | null>(null);
   const [overSessions, setOverSessions] = useState<Sitting[]>([]);
@@ -80,29 +89,35 @@ export function SpacePage({ id }: { id: string }) {
   }, [ready, user, router, id]);
 
   useEffect(() => {
-    if (space) reapStale([space.id]);
-  }, [space]);
+    if (!space) return;
+    if (finished) {
+      stampFinishedSpace(space, now);
+      if (me && isSitting(presence[me], now)) flyOff(space.id, me, finishedAtOf(space));
+      return;
+    }
+    reapStale([space.id]);
+  }, [space, finished, me, presence, now]);
 
-  // Arrived from "Perch with them": sit straight down.
+  // Arrived from "Perch with them": sit straight down (only while the branch is active).
   const sat = useRef(false);
   useEffect(() => {
-    if (!sat.current && space && me && params.get("sit") === "1" && space.members.includes(me)) {
+    if (!sat.current && space && !finished && me && params.get("sit") === "1" && space.members.includes(me)) {
       sat.current = true;
       sit(space.id, me);
       router.replace(`/space/${space.id}`);
     }
-  }, [space, me, params, router]);
+  }, [space, finished, me, params, router]);
 
   // Not a member? The friend's-link page is where you join.
   useEffect(() => {
     if (space && me && !space.members.includes(me)) router.replace(`/s/${space.code}`);
   }, [space, me, router]);
 
-  const sitting = isSitting(presence[me], now);
+  const sitting = !finished && isSitting(presence[me], now);
   const amMember = !!space && !!me && space.members.includes(me);
 
   // Sitting here with the page open is what lets you hear the branch (lib/voice/call.ts).
-  const voice = useVoice(id, me, sitting && amMember, !!presence[me]?.asleep);
+  const voice = useVoice(id, me, sitting && amMember && !finished, !!presence[me]?.asleep);
 
   const messages = useChat(amMember ? id : undefined);
   const readAt = useChatRead(amMember ? id : undefined, me);
@@ -201,7 +216,108 @@ export function SpacePage({ id }: { id: string }) {
   const room = MAX_BIRDS - sitters.length;
 
   const side = <SpaceList spaces={spaces} current={space.id} me={me} />;
-  const reader = reading && <Reader spaceId={space.id} file={reading} me={me} people={people} onClose={() => setReading(null)} />;
+  const reader = reading && (
+    <Reader spaceId={space.id} file={reading} me={me} people={people} onClose={() => setReading(null)} isFinished={finished} />
+  );
+
+  // ─────────── finished (podium + read-only archive) ───────────
+  if (finished) {
+    const podiumEntries: PodiumEntry[] = [...space.members]
+      .sort((a, b) => (totals[b] ?? 0) - (totals[a] ?? 0) || (a === me ? -1 : b === me ? 1 : 0))
+      .slice(0, 3)
+      .map((uid) => ({
+        uid,
+        name: people[uid]?.name ?? "someone",
+        label: nameOf(uid),
+        color: people[uid]?.color,
+        points: Math.floor((totals[uid] ?? 0) / 60_000),
+      }));
+
+    return (
+      <AppShell
+        bottomBar={false}
+        side={side}
+        sideFoot={
+          <PillButton seedKey="new-space:side" tone="outline" estWidth={190} size="lg" className="side-new" onClick={() => router.push("/new")}>
+            New space
+          </PillButton>
+        }
+      >
+        <Confetti seedKey={space.id} />
+        <main className="main sp-main sp-finished">
+          <div className="sp-top">
+            <BackButton onClick={() => router.push("/archive")} label="Back to archive" className="sp-back sp-back-finished" />
+            <PillButton
+              seedKey={`spinoff:${space.id}`}
+              estWidth={140}
+              className="sp-bring"
+              onClick={() => router.push(`/new?from=${encodeURIComponent(space.id)}`)}
+            >
+              Spin off
+            </PillButton>
+          </div>
+          <header className="sp-head">
+            <h1 className="sp-title">{spaceTitle(space)}</h1>
+            <p className="hand sp-due">
+              {dueLabel(space.due)}, {expiryLabel(expiresAtOf(space), now)}
+            </p>
+          </header>
+
+          <Podium spaceId={space.id} entries={podiumEntries} />
+
+          <div className="sheet sp-sheet is-finished">
+            <Chat space={space} me={me} people={people} presence={presence} sessions={sessions} now={now} isFinished />
+            <section className="sp-board-peek">
+              <div className="sp-board-head">
+                <h2 className="hand sec-title">on the whiteboard</h2>
+                <button
+                  type="button"
+                  className="onb-link sp-inspect"
+                  onClick={() => {
+                    setBigDoc(false);
+                    setBig(true);
+                  }}
+                >
+                  Inspect
+                </button>
+              </div>
+              <Whiteboard
+                spaceId={space.id}
+                me={me}
+                people={people}
+                variant="preview"
+                isFinished
+                onOpenBig={(d) => {
+                  setBigDoc(d);
+                  setBig(true);
+                }}
+              />
+            </section>
+            <div className="sp-col">
+              <HungUp spaceId={space.id} me={me} people={people} files={files} onOpen={setReading} isFinished />
+              <Points space={space} spaces={allSpaces} presence={presence} totals={totals} people={people} me={me} now={now} isFinished />
+            </div>
+          </div>
+        </main>
+
+        {big && (
+          <div className="big-board" role="dialog" aria-modal="true" aria-label="Whiteboard, read only">
+            <Whiteboard
+              spaceId={space.id}
+              me={me}
+              people={people}
+              variant="big"
+              docTitle={spaceTitle(space)}
+              startInDoc={bigDoc}
+              isFinished
+              onClose={() => setBig(false)}
+            />
+          </div>
+        )}
+        {reader}
+      </AppShell>
+    );
+  }
 
   // ─────────── sitting ───────────
   if (sitting) {
@@ -410,7 +526,7 @@ export function SpacePage({ id }: { id: string }) {
           </section>
           <div className="sp-col">
             <HungUp spaceId={space.id} me={me} people={people} files={files} onOpen={setReading} />
-            <Points space={space} spaces={spaces} presence={presence} totals={totals} people={people} me={me} now={now} />
+            <Points space={space} spaces={allSpaces} presence={presence} totals={totals} people={people} me={me} now={now} />
           </div>
         </div>
 

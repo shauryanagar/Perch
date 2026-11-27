@@ -2,6 +2,8 @@
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MS_DAY = 86_400_000;
+export const ARCHIVE_DAYS = 30;
+export const ARCHIVE_MS = ARCHIVE_DAYS * MS_DAY;
 
 export const isoDay = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -14,13 +16,26 @@ export const fromIso = (s: string) => {
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
+/** Local midnight at the end of a due date (when the space automatically finishes). */
+export function dueEndMs(iso: string) {
+  return addDays(fromIso(iso), 1).getTime();
+}
+
 export function daysUntil(iso: string, now = new Date()) {
   return Math.round((fromIso(iso).getTime() - startOfDay(now).getTime()) / MS_DAY);
 }
 
+/** Quietly tells how many days remain before an archived branch clears. */
+export function expiryLabel(expiresAt: number, now = Date.now()) {
+  const days = Math.max(0, Math.ceil((expiresAt - now) / MS_DAY));
+  if (days <= 0) return "clears today";
+  if (days === 1) return "clears in 1 day";
+  return `clears in ${days} days`;
+}
+
 /**
- * The quick picks under "when's it due?": tomorrow, then the next Sunday and
- * Monday (when most things are due), skipping repeats.
+ * The quick picks under "when's it due?": tomorrow, then the next Monday and
+ * Wednesday (when most things are due), skipping repeats.
  */
 export function dueChoices(now = new Date()): { label: string; iso: string }[] {
   const out: { label: string; iso: string }[] = [];
@@ -29,7 +44,7 @@ export function dueChoices(now = new Date()): { label: string; iso: string }[] {
     if (!out.some((o) => o.iso === iso)) out.push({ label, iso });
   };
   add(addDays(now, 1), "Tomorrow");
-  for (const target of [0, 1, 2]) {
+  for (const target of [1, 3, 2]) {
     if (out.length >= 3) break;
     const n = (target - now.getDay() + 7) % 7 || 7;
     if (n === 1) continue; // that's tomorrow, already a chip (Tuesday fills in)
