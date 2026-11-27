@@ -32,14 +32,16 @@ export function AppShell({
   /** Anything outside <main> (e.g. a right-hand panel). */
   after?: React.ReactNode;
 }) {
-  // Library and stats aren't built yet; the tabs just move the highlight, as in the sandbox.
+  // Stats isn't built yet; clicking it moves the highlight as in the sandbox.
   const [tab, setTab] = useState<Tab>("study");
   const pathname = usePathname();
   const router = useRouter();
-  const activeTab: Tab | null = pathname === "/archive" ? null : tab;
+  const activeTab: Tab | null =
+    pathname === "/archive" ? null : pathname === "/library" ? "library" : tab === "stats" ? "stats" : "study";
   const pickTab = (t: Tab) => {
     setTab(t);
     if (t === "study" && pathname !== "/study") router.push("/study");
+    if (t === "library" && pathname !== "/library") router.push("/library");
   };
   return (
     <div className={`shell ${bottomBar ? "" : "no-bottombar"} ${className}`}>
@@ -79,6 +81,34 @@ function Tabs({ tab, onChange, where }: { tab: Tab | null; onChange: (t: Tab) =>
           <span className="tab-label">{t}</span>
         </button>
       ))}
+    </div>
+  );
+}
+
+/** Shared bottom navigation links: Archive folder directly above Sign out. */
+export function FootNav({
+  userName,
+  archivedCount,
+  onSignOut,
+  archiveActive = false,
+}: {
+  userName: string;
+  archivedCount: number;
+  onSignOut: () => void;
+  archiveActive?: boolean;
+}) {
+  return (
+    <div className="foot-nav">
+      <Link href="/archive" className={`archive-nav ${archiveActive ? "is-on" : ""}`} aria-current={archiveActive ? "page" : undefined}>
+        <span className="hand archive-nav-label">archive</span>
+        {archivedCount > 0 && <span className="archive-nav-n">{archivedCount}</span>}
+      </Link>
+      <p className="signout">
+        not {userName}?{" "}
+        <button type="button" onClick={onSignOut}>
+          sign out
+        </button>
+      </p>
     </div>
   );
 }

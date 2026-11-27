@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { User } from "@/lib/auth/types";
 import type { BranchView } from "@/lib/data";
@@ -17,7 +16,7 @@ import {
   useSessions,
 } from "@/lib/store/spaces";
 import { myWeek, weekCopy } from "@/lib/store/views";
-import { AppShell, WeekDots } from "./AppShell";
+import { AppShell, FootNav, WeekDots } from "./AppShell";
 import { BackButton } from "./BackButton";
 import { Branch } from "./Branch";
 import { PillButton } from "./PillButton";
@@ -55,20 +54,7 @@ export function ArchiveScreen({ user, onSignOut }: { user: User & { name: string
   );
 
   const addSpace = () => router.push("/new");
-  const foot = (
-    <div className="foot-nav">
-      <Link href="/archive" className="archive-nav is-on" aria-current="page">
-        <span className="hand archive-nav-label">archive</span>
-        {archived.length > 0 && <span className="archive-nav-n">{archived.length}</span>}
-      </Link>
-      <p className="signout">
-        not {user.name}?{" "}
-        <button type="button" onClick={onSignOut}>
-          sign out
-        </button>
-      </p>
-    </div>
-  );
+  const foot = <FootNav userName={user.name} archivedCount={archived.length} onSignOut={onSignOut} archiveActive />;
 
   return (
     <AppShell
@@ -93,8 +79,8 @@ export function ArchiveScreen({ user, onSignOut }: { user: User & { name: string
             <h1 className="hand">archive</h1>
             <p className="lede">
               {views.length
-                ? "Finished branches stick around for 30 days, then clear out on their own."
-                : "Nothing wrapped up yet. Branches move here once their due date passes."}
+                ? "Old branches clear out after 30 days."
+                : "Nothing here yet. Branches land here once their due date passes."}
             </p>
           </div>
           <PillButton seedKey="new-space:top" estWidth={160} className="top-new" onClick={addSpace}>
@@ -116,6 +102,10 @@ export function ArchiveScreen({ user, onSignOut }: { user: User & { name: string
             ))}
           </div>
         )}
+
+        <PillButton seedKey="new-space:bottom" estWidth={320} size="lg" className="bottom-new" onClick={addSpace}>
+          New space
+        </PillButton>
 
         <div className="main-foot">{foot}</div>
       </main>

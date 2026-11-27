@@ -454,6 +454,21 @@ export function useFiles(spaceId: string | undefined): HungFile[] {
   return useMemo(() => Object.values(raw).sort((a, b) => a.addedAt - b.addedAt), [raw]);
 }
 
+/** All hung-up files across many branches at once, newest first (live: deletes vanish immediately). */
+export function useFilesAcross(spaceIds: string[]): { spaceId: string; file: HungFile }[] {
+  const key = spaceIds.join(",");
+  const paths = useMemo(() => (key ? key.split(",").map(P.files) : []), [key]);
+  const raw = usePaths<Record<string, HungFile>>(paths);
+  return useMemo(() => {
+    const out: { spaceId: string; file: HungFile }[] = [];
+    for (const [p, map] of Object.entries(raw)) {
+      const spaceId = p.slice("files/".length);
+      for (const file of Object.values(map)) out.push({ spaceId, file });
+    }
+    return out.sort((a, b) => b.file.addedAt - a.file.addedAt);
+  }, [raw]);
+}
+
 export function hangUp(spaceId: string, file: HungFile) {
   set(ref(fbDb(), `${P.files(spaceId)}/${file.id}`), file).catch(() => {});
 }

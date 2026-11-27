@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { User } from "@/lib/auth/types";
 import type { BranchView } from "@/lib/data";
@@ -9,7 +8,7 @@ import { dueLabel } from "@/lib/dates";
 import { isSitting, spaceTitle, useAllSpaces, useArchivedSpaces, useNow, usePeople, usePresenceOf, useSessions, useSpaces } from "@/lib/store/spaces";
 import { MAX_BIRDS } from "@/lib/store/types";
 import { joinNames, myWeek, sittersOf, statusLine, weekCopy } from "@/lib/store/views";
-import { AppShell, WeekDots } from "./AppShell";
+import { AppShell, FootNav, WeekDots } from "./AppShell";
 import { Branch } from "./Branch";
 import { PillButton } from "./PillButton";
 import { SkyBranch } from "./SkyBranch";
@@ -70,20 +69,7 @@ export function StudyScreen({ user, onSignOut }: { user: User & { name: string }
       : "Nobody's sitting right now.";
 
   const addSpace = () => router.push("/new");
-  const foot = (
-    <div className="foot-nav">
-      <Link href="/archive" className="archive-nav">
-        <span className="hand archive-nav-label">archive</span>
-        {archived.length > 0 && <span className="archive-nav-n">{archived.length}</span>}
-      </Link>
-      <p className="signout">
-        not {user.name}?{" "}
-        <button type="button" onClick={onSignOut}>
-          sign out
-        </button>
-      </p>
-    </div>
-  );
+  const foot = <FootNav userName={user.name} archivedCount={archived.length} onSignOut={onSignOut} />;
 
   return (
     <AppShell

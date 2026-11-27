@@ -80,13 +80,13 @@ function plankPaths(seed: string, h: number, opts: { leftFlat?: boolean; rightFl
 function WoodPlank({
   seedKey,
   h,
-  shade,
+  alt,
   leftFlat,
   rightFlat,
 }: {
   seedKey: string;
   h: number;
-  shade: string;
+  alt: boolean;
   leftFlat?: boolean;
   rightFlat?: boolean;
 }) {
@@ -94,8 +94,9 @@ function WoodPlank({
   const { d, grain } = useMemo(() => plankPaths(seed, h, { leftFlat, rightFlat }), [seed, h, leftFlat, rightFlat]);
   return (
     <svg className="podium-plank-svg" viewBox={`0 0 ${VB_W} ${h}`} preserveAspectRatio="none" aria-hidden>
-      <path d={d} fill={shade} stroke="#4d3a2e" strokeWidth={1.6} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-      <path d={grain} fill="none" stroke="#4d3a2e" strokeWidth={1.1} strokeLinecap="round" opacity={0.35} vectorEffect="non-scaling-stroke" />
+      <path d={d} fill="var(--bark)" stroke="var(--ink)" strokeOpacity={0.55} strokeWidth={1.6} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      {alt && <path d={d} fill="var(--ink)" fillOpacity={0.08} />}
+      <path d={grain} fill="none" stroke="var(--ink)" strokeOpacity={0.22} strokeWidth={1.1} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
@@ -149,10 +150,12 @@ function PodiumSlot({ spaceId, slot }: { spaceId: string; slot: Slot }) {
     landed.current = false;
     const t = setTimeout(() => {
       landed.current = true;
-      birdRef.current?.land();
+      // Only 1st place runs the full landing shake + chirp so three birds don't all chirp at once.
+      if (slot.rank === 1) birdRef.current?.land();
+      else birdRef.current?.pat(0, 10);
     }, slot.delayMs + 180);
     return () => clearTimeout(t);
-  }, [slot.delayMs, slot.uid]);
+  }, [slot.delayMs, slot.uid, slot.rank]);
 
   return (
     <div className={`podium-slot podium-rank-${slot.rank}`} style={{ "--delay": `${slot.delayMs}ms` } as React.CSSProperties}>
@@ -163,7 +166,10 @@ function PodiumSlot({ spaceId, slot }: { spaceId: string; slot: Slot }) {
           color={slot.color}
           onHandle={(h) => {
             birdRef.current = h;
-            if (h && landed.current) h.land();
+            if (h && landed.current) {
+              if (slot.rank === 1) h.land();
+              else h.pat(0, 10);
+            }
           }}
         />
       </div>
@@ -173,7 +179,7 @@ function PodiumSlot({ spaceId, slot }: { spaceId: string; slot: Slot }) {
             <WoodPlank
               seedKey={`podium:${spaceId}:${slot.rank}:${i}`}
               h={slot.plankH}
-              shade={i % 2 === 0 ? "var(--bark)" : "#634c3d"}
+              alt={i % 2 === 1}
               leftFlat={slot.rank === 3}
               rightFlat={slot.rank === 2}
             />

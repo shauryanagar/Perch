@@ -215,7 +215,18 @@ export function SpacePage({ id }: { id: string }) {
   });
   const room = MAX_BIRDS - sitters.length;
 
-  const side = <SpaceList spaces={spaces} current={space.id} me={me} />;
+  const side = (
+    <>
+      <SpaceList spaces={spaces} current={space.id} me={me} />
+      {finished && (
+        <div className="sp-side-archive">
+          <Link href="/archive" className="archive-nav">
+            <span className="hand archive-nav-label">archive</span>
+          </Link>
+        </div>
+      )}
+    </>
+  );
   const reader = reading && (
     <Reader spaceId={space.id} file={reading} me={me} people={people} onClose={() => setReading(null)} isFinished={finished} />
   );
@@ -258,9 +269,8 @@ export function SpacePage({ id }: { id: string }) {
           </div>
           <header className="sp-head">
             <h1 className="sp-title">{spaceTitle(space)}</h1>
-            <p className="hand sp-due">
-              {dueLabel(space.due)}, {expiryLabel(expiresAtOf(space), now)}
-            </p>
+            <p className="hand sp-due">{dueLabel(space.due)}</p>
+            <p className="hand sp-expiry">{expiryLabel(expiresAtOf(space), now)}</p>
           </header>
 
           <Podium spaceId={space.id} entries={podiumEntries} />
