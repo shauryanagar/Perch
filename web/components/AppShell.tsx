@@ -1,0 +1,97 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { Wobble } from "./Wobble";
+
+const TABS = ["study", "library", "stats"] as const;
+type Tab = (typeof TABS)[number];
+
+/**
+ * The frame every signed-in screen sits in: the white sidebar on desktop
+ * (logo, hand-lettered tabs, whatever the screen puts in the middle, a pill
+ * pinned to the bottom) and the curved bottom bar on tablet/phone.
+ */
+export function AppShell({
+  side,
+  sideFoot,
+  bottomBar = true,
+  className = "",
+  children,
+  after,
+}: {
+  /** Middle of the sidebar: the week on home, your spaces inside a space. */
+  side?: React.ReactNode;
+  /** Pinned to the sidebar's bottom (New space / Fly off). */
+  sideFoot?: React.ReactNode;
+  /** Tablet/phone tab bar. Space screens don't have one (they have a way back instead). */
+  bottomBar?: boolean;
+  className?: string;
+  children: React.ReactNode;
+  /** Anything outside <main> (e.g. a right-hand panel). */
+  after?: React.ReactNode;
+}) {
+  // Library and stats aren't built yet; the tabs just move the highlight, as in the sandbox.
+  const [tab, setTab] = useState<Tab>("study");
+  return (
+    <div className={`shell ${bottomBar ? "" : "no-bottombar"} ${className}`}>
+      <aside className="sidebar">
+        <Link href="/study" className="hand logo">
+          perch
+        </Link>
+        <Tabs tab={tab} onChange={setTab} where="side" />
+        <div className="side-mid">{side}</div>
+        {sideFoot}
+      </aside>
+
+      {children}
+      {after}
+
+      {bottomBar && (
+        <nav className="bottombar">
+          <Tabs tab={tab} onChange={setTab} where="bottom" />
+        </nav>
+      )}
+    </div>
+  );
+}
+
+function Tabs({ tab, onChange, where }: { tab: Tab; onChange: (t: Tab) => void; where: "side" | "bottom" }) {
+  return (
+    <div className={`tabs tabs-${where}`} role="tablist">
+      {TABS.map((t) => (
+        <button
+          key={t}
+          role="tab"
+          aria-selected={tab === t}
+          className={`tab hand ${tab === t ? "is-on" : ""}`}
+          onClick={() => onChange(t)}
+        >
+          {tab === t && <Wobble seedKey={`tab:${where}:${t}`} fill="var(--ink)" estWidth={66} className="tab-pill" />}
+          <span className="tab-label">{t}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** "this week" dots. Filled = a day you sat down somewhere. */
+export function WeekDots({ week, copy }: { week: boolean[]; copy: string }) {
+  return (
+    <div className="week">
+      <div className="hand week-title">this week</div>
+      <div className="week-dots">
+        {week.map((on, i) => (
+          <span key={i} className="week-dot">
+            {on ? (
+              <Wobble seedKey={`week:${i}`} fill="var(--live)" estWidth={18} />
+            ) : (
+              <Wobble seedKey={`week:${i}`} stroke="var(--ink-soft)" strokeWidth={1.2} dashed={[2.6, 2.2]} estWidth={18} />
+            )}
+          </span>
+        ))}
+      </div>
+      <p className="week-copy">{copy}</p>
+    </div>
+  );
+}
