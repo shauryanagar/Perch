@@ -1,7 +1,7 @@
 "use client";
 
 import { onChildAdded, onDisconnect, onValue, push, ref, set, update } from "firebase/database";
-import { fbDb } from "@/lib/firebase/app";
+import { fbAuth, fbDb } from "@/lib/firebase/app";
 import { CLIENT } from "@/lib/store/live";
 import { openMic } from "./recorder";
 import type { Peer, VoiceRoom, VoiceState } from "./types";
@@ -32,13 +32,19 @@ import type { Peer, VoiceRoom, VoiceState } from "./types";
 
 let ice: Promise<RTCConfiguration> | null = null;
 function iceConfig(): Promise<RTCConfiguration> {
-  return (ice ??= fetch("/api/turn")
-    .then((r) => r.json() as Promise<{ iceServers: RTCIceServer[] }>)
-    .then((j) => ({ iceServers: j.iceServers }))
-    .catch(() => {
-      ice = null; // try again next time
-      return { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
-    }));
+  return (ice ??= (async () => {
+    const user = fbAuth().currentUser;
+    const headers: Record<string, string> = {};
+    if (user) headers.Authorization = `Bearer ${await user.getIdToken()}`;
+    const r = await fetch("/api/turn", { headers });
+    if (!r.ok) throw new Error(`turn ${r.status}`);
+    const j = (await r.json()) as { iceServers?: RTCIceServer[] };
+    if (!Array.isArray(j.iceServers)) throw new Error("bad turn payload");
+    return { iceServers: j.iceServers };
+  })().catch(() => {
+    ice = null; // try again next time
+    return { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+  }));
 }
 
 /**
@@ -202,8 +208,11 @@ export function joinP2P(spaceId: string, me: string, deaf: boolean, onState: (s:
     );
 
   const handle = async (m: Signal) => {
+    if (typeof m.from !== "string" || typeof m.pc !== "string") return;
     if (m.kind === "offer") {
-      if (!m.data || inc.has(m.pc)) return;
+      if (typeof m.data !== "string" || inc.has(m.pc)) return;
+      const desc = JSON.parse(m.data) as RTCSessionDescriptionInit;
+      if (!desc || typeof desc !== "object" || typeof desc.type !== "string") return;
       // A talker reconnecting replaces their old connection.
       for (const [id, c] of inc) if (c.from === m.from) closeIn(id);
       const pc = new RTCPeerConnection(await iceConfig());
@@ -217,16 +226,20 @@ export function joinP2P(spaceId: string, me: string, deaf: boolean, onState: (s:
       };
       pc.onicecandidate = (e) => e.candidate && send(m.from, { pc: m.pc, kind: "ice", data: JSON.stringify(e.candidate) });
       pc.onconnectionstatechange = () => pc.connectionState === "failed" && closeIn(m.pc);
-      await pc.setRemoteDescription(JSON.parse(m.data));
+      await pc.setRemoteDescription(desc);
       await pc.setLocalDescription(await pc.createAnswer());
       send(m.from, { pc: m.pc, kind: "answer", data: JSON.stringify(pc.localDescription) });
       for (const cand of c.early.splice(0)) await pc.addIceCandidate(cand).catch(() => {});
     } else if (m.kind === "answer") {
       const c = out.get(m.from);
-      if (c?.pc && c.id === m.pc && m.data && !c.pc.currentRemoteDescription) await c.pc.setRemoteDescription(JSON.parse(m.data));
+      if (c?.pc && c.id === m.pc && typeof m.data === "string" && !c.pc.currentRemoteDescription) {
+        const desc = JSON.parse(m.data) as RTCSessionDescriptionInit;
+        if (desc && typeof desc === "object" && typeof desc.type === "string") await c.pc.setRemoteDescription(desc);
+      }
     } else if (m.kind === "ice") {
-      if (!m.data) return;
+      if (typeof m.data !== "string") return;
       const cand = JSON.parse(m.data) as RTCIceCandidateInit;
+      if (!cand || typeof cand !== "object") return;
       const mine = out.get(m.from);
       if (mine?.pc && mine.id === m.pc) return void (await mine.pc.addIceCandidate(cand).catch(() => {}));
       const c = inc.get(m.pc);

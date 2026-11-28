@@ -674,12 +674,24 @@ function PdfPage({
   );
 }
 
+function safeExternalUrl(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" || parsed.protocol === "mailto:" ? parsed.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function loadLinks(page: import("pdfjs-dist").PDFPageProxy, vp: import("pdfjs-dist").PageViewport): Promise<PageLink[]> {
   try {
     const out: PageLink[] = [];
     for (const a of await page.getAnnotations({ intent: "display" })) {
       if (a.subtype !== "Link") continue;
-      const url = typeof a.url === "string" && /^(https?:|mailto:)/i.test(a.url) ? a.url : undefined;
+      const url = safeExternalUrl(a.url);
       if (!url && !a.dest) continue;
       const [x1, y1, x2, y2] = vp.convertToViewportRectangle(a.rect);
       const x = Math.min(x1, x2) / vp.width;

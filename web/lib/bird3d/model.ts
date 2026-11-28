@@ -50,6 +50,63 @@ const CRUISE_HZ = 6.5;
 const BRAKE_HZ = 9.5;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
+const HEAD_R = 0.42;
+
+function markShared<T extends THREE.BufferGeometry>(g: T): T {
+  g.userData.shared = true;
+  return g;
+}
+
+let sharedWingGeo: THREE.BufferGeometry | null = null;
+function getWingGeo() {
+  if (sharedWingGeo) return sharedWingGeo;
+  const g = new THREE.SphereGeometry(1, 20, 14);
+  g.scale(0.05, 0.14, 0.36);
+  return (sharedWingGeo = markShared(g));
+}
+
+let sharedTailGeo: THREE.BufferGeometry | null = null;
+function getTailGeo() {
+  if (sharedTailGeo) return sharedTailGeo;
+  const g = new THREE.SphereGeometry(1, 16, 24);
+  g.rotateX(Math.PI / 2);
+  const tp = g.getAttribute("position") as THREE.BufferAttribute;
+  const tuv = g.getAttribute("uv") as THREE.BufferAttribute;
+  for (let i = 0; i < tp.count; i++) {
+    const z = tp.getZ(i);
+    const s = Math.sqrt(Math.max(1e-4, 1 - z * z));
+    const across = tp.getX(i) / s;
+    const up = tp.getY(i) / s;
+    const t = (1 - z) / 2;
+    const round = Math.pow(s, 0.3);
+    tp.setXYZ(i, across * lerp(0.11, 0.07, t) * round, up * 0.03 * round, -t * 1.05);
+    tuv.setX(i, across);
+  }
+  g.computeVertexNormals();
+  return (sharedTailGeo = markShared(g));
+}
+
+let sharedHeadGeo: THREE.BufferGeometry | null = null;
+function getHeadGeo() {
+  if (sharedHeadGeo) return sharedHeadGeo;
+  const g = new THREE.SphereGeometry(HEAD_R, 36, 26);
+  const hn = g.getAttribute("normal") as THREE.BufferAttribute;
+  for (let i = 0; i < hn.count; i++) {
+    const ny = hn.getY(i);
+    if (ny < 0.35) {
+      const v = new THREE.Vector3(hn.getX(i), 0.35 + (ny - 0.35) * 0.12, hn.getZ(i)).normalize();
+      hn.setXYZ(i, v.x, v.y, v.z);
+    }
+  }
+  return (sharedHeadGeo = markShared(g));
+}
+
+let sharedConeU: THREE.BufferGeometry | null = null;
+let sharedConeL: THREE.BufferGeometry | null = null;
+let sharedBrowGeo: THREE.BufferGeometry | null = null;
+let sharedLegGeo: THREE.BufferGeometry | null = null;
+let sharedToeGeo: THREE.BufferGeometry | null = null;
+
 const COLORS = {
   white: "#fbf9f5", // a hair warm, like real feathers in daylight
   shoulder: "#b9a29c",
@@ -202,10 +259,9 @@ export class BirdModel {
     this.bodyPivot.add(body);
 
     // Wings: dark slivers tucked along the sides, pinkish-grey on top.
+    const wingGeo = getWingGeo();
     for (const side of [-1, 1]) {
-      const g = new THREE.SphereGeometry(1, 20, 14);
-      g.scale(0.05, 0.14, 0.36);
-      const wing = furMesh(g, 1, {
+      const wing = furMesh(wingGeo, 1, {
         color: COLORS.wing,
         tint: COLORS.wingTop,
         tintDir: [0, 1, 0.2],
@@ -228,24 +284,8 @@ export class BirdModel {
     // Tail: long, thin, tapering. uv.x carries "how far across" for the white edges.
     this.tailPivot.position.set(0, 0.28, -0.4);
     this.tailPivot.rotation.order = "YXZ";
-    // A long, flat, rounded paddle: constant width with soft rounded ends.
-    const tailGeo = new THREE.SphereGeometry(1, 16, 24);
-    tailGeo.rotateX(Math.PI / 2); // poles along z
-    const tp = tailGeo.getAttribute("position") as THREE.BufferAttribute;
-    const tuv = tailGeo.getAttribute("uv") as THREE.BufferAttribute;
-    for (let i = 0; i < tp.count; i++) {
-      const z = tp.getZ(i);
-      const s = Math.sqrt(Math.max(1e-4, 1 - z * z));
-      const across = tp.getX(i) / s; // −1 … 1 across the width
-      const up = tp.getY(i) / s;
-      const t = (1 - z) / 2; // 0 at base … 1 at tip
-      const round = Math.pow(s, 0.3);
-      tp.setXYZ(i, across * lerp(0.11, 0.07, t) * round, up * 0.03 * round, -t * 1.05);
-      tuv.setX(i, across);
-    }
-    tailGeo.computeVertexNormals();
     // Dark tail with the person's identity colour down the middle (as in the mockups).
-    const tail = furMesh(tailGeo, 1, {
+    const tail = furMesh(getTailGeo(), 1, {
       color: COLORS.tail,
       accent: p.accent,
       accentWidth: 0.38,
@@ -263,19 +303,9 @@ export class BirdModel {
     this.neck.add(this.head);
     this.hop.add(this.neck);
 
-    const HEAD_R = 0.42;
-    const headGeo = new THREE.SphereGeometry(HEAD_R, 36, 26);
     // Real birds have no neck crease: bend the head's underside normals outward
     // so it shades like a continuation of the body instead of a dome on top.
-    const hn = headGeo.getAttribute("normal") as THREE.BufferAttribute;
-    for (let i = 0; i < hn.count; i++) {
-      const ny = hn.getY(i);
-      if (ny < 0.35) {
-        const v = new THREE.Vector3(hn.getX(i), 0.35 + (ny - 0.35) * 0.12, hn.getZ(i)).normalize();
-        hn.setXYZ(i, v.x, v.y, v.z);
-      }
-    }
-    const head = furMesh(headGeo, shells, {
+    const head = furMesh(getHeadGeo(), shells, {
       color: COLORS.white,
       length: 0.038 * p.fluff,
       density: 54,
@@ -315,8 +345,10 @@ export class BirdModel {
     const lower = new THREE.Group();
     upper.position.copy(beakAt);
     lower.position.copy(beakAt).add(new THREE.Vector3(0, -0.012, -0.005));
-    const coneU = furMesh(new THREE.ConeGeometry(0.044, 0.085, 10), 1, { color: COLORS.beak, spec: 0.25 });
-    const coneL = furMesh(new THREE.ConeGeometry(0.03, 0.055, 10), 1, { color: COLORS.beak });
+    sharedConeU ??= markShared(new THREE.ConeGeometry(0.044, 0.085, 10));
+    sharedConeL ??= markShared(new THREE.ConeGeometry(0.03, 0.055, 10));
+    const coneU = furMesh(sharedConeU, 1, { color: COLORS.beak, spec: 0.25 });
+    const coneL = furMesh(sharedConeL, 1, { color: COLORS.beak });
     coneU.rotation.x = Math.PI / 2;
     coneU.position.z = 0.03;
     coneL.rotation.x = Math.PI / 2;
@@ -328,9 +360,10 @@ export class BirdModel {
     this.beakLower = lower;
 
     // Subtle brow tufts shown only during the "determined" emote.
+    sharedBrowGeo ??= markShared(new THREE.BoxGeometry(0.085, 0.018, 0.02));
     [-1, 1].forEach((side) => {
       const at = onHead(side * 0.39, 0.25, 0.025);
-      const brow = furMesh(new THREE.BoxGeometry(0.085, 0.018, 0.02), 1, { color: "#3b2f2c" });
+      const brow = furMesh(sharedBrowGeo!, 1, { color: "#3b2f2c" });
       brow.position.copy(at);
       brow.lookAt(at.clone().multiplyScalar(2));
       brow.rotateZ(side * 0.26);
@@ -346,8 +379,10 @@ export class BirdModel {
     this.bodyPivot.add(this.lowerMount);
 
     // Legs + feet gripping the branch (feet at y = 0).
-    const legGeo = new THREE.CylinderGeometry(0.022, 0.017, 0.26, 6);
-    const toeGeo = new THREE.CylinderGeometry(0.01, 0.006, 0.11, 5);
+    sharedLegGeo ??= markShared(new THREE.CylinderGeometry(0.022, 0.017, 0.26, 6));
+    sharedToeGeo ??= markShared(new THREE.CylinderGeometry(0.01, 0.006, 0.11, 5));
+    const legGeo = sharedLegGeo;
+    const toeGeo = sharedToeGeo;
     for (const side of [-1, 1]) {
       const leg = new THREE.Group();
       leg.position.set(side * 0.25, 0, 0.04); // feet about half a body apart
@@ -1019,11 +1054,47 @@ export class BirdModel {
     }
   }
 
+  /** True while actively flapping, emoting, chirping, blinking, or settling springs (needs 60fps). */
+  isBusy(): boolean {
+    const t = this.time;
+    if (
+      this.flapT >= 0 ||
+      this.landT >= 0 ||
+      this.chirpAt >= 0 ||
+      t < this.squintUntil ||
+      t < this.squeeUntil ||
+      t < this.determinedUntil ||
+      t < this.tailWagUntil ||
+      t < this.danceUntil ||
+      t < this.griddyUntil ||
+      t < this.sixSevenUntil ||
+      t < this.sleepyUntil ||
+      t < this.blinkUntil ||
+      this.rustle > 0.025
+    ) {
+      return true;
+    }
+    return (
+      Math.abs(this.squash.v) > 0.06 ||
+      Math.abs(this.teeter.v) > 0.03 ||
+      Math.abs(this.puff.v) > 0.06 ||
+      Math.abs(this.headYaw.v) > 0.05 ||
+      Math.abs(this.headPitch.v) > 0.05 ||
+      Math.abs(this.headRoll.v) > 0.05 ||
+      Math.abs(this.tail.v) > 0.05 ||
+      Math.abs(this.windX.v) > 0.04 ||
+      Math.abs(this.windY.v) > 0.04 ||
+      Math.abs(this.sleep.target - this.sleep.x) > 0.015 ||
+      Math.abs(this.eyeOpen.target - this.eyeOpen.x) > 0.02 ||
+      Math.abs(this.beak.target - this.beak.x) > 0.02
+    );
+  }
+
   dispose() {
     this.root.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh) {
-        m.geometry.dispose();
+        if (!m.geometry.userData?.shared) m.geometry.dispose();
         (m.material as THREE.Material).dispose();
       }
     });

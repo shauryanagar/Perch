@@ -24,8 +24,11 @@ import { readLocalVerifyStatus, recordNewSignUp, recordSignInCheck } from "./ver
  * this goes wider.
  */
 
-/** Database keys can't contain dots. (The rules make the same swap; keep them in step.) */
-const emailKey = (email: string) => email.toLowerCase().replace(/\./g, ",");
+/** Database keys can't contain dots or RTDB special chars. Returns null if unkeyable. */
+const emailKey = (email: string) => {
+  const k = email.toLowerCase().replace(/\./g, ",");
+  return /[.#$\[\]/]/.test(k) || !k ? null : k;
+};
 
 const ONB_KEY = (uid: string) => `perch:onboardingCompleted:${uid}`;
 
@@ -103,8 +106,10 @@ export const firebaseBackend: AuthBackend = {
    * (on purpose), so sign-up leaves a marker we can ask about instead.
    */
   async exists(email) {
+    const key = emailKey(email);
+    if (!key) return false;
     try {
-      return (await get(ref(fbDb(), `emails/${emailKey(email)}`))).exists();
+      return (await get(ref(fbDb(), `emails/${key}`))).exists();
     } catch {
       return false;
     }
@@ -130,7 +135,8 @@ export const firebaseBackend: AuthBackend = {
       await set(ref(fbDb(), `users/${user.uid}`), { createdAt });
       writeLocalOnboarding(user.uid, false);
       update(ref(fbDb(), `users/${user.uid}`), { onboardingCompleted: false }).catch(() => {});
-      await set(ref(fbDb(), `emails/${emailKey(email)}`), true).catch(() => {});
+      const ek = emailKey(email);
+      if (ek) await set(ref(fbDb(), `emails/${ek}`), true).catch(() => {});
       const verify = recordNewSignUp(user.uid);
       await rememberSignIn();
       return {
@@ -157,7 +163,8 @@ export const firebaseBackend: AuthBackend = {
         await set(ref(fbDb(), `users/${user.uid}`), { createdAt });
         writeLocalOnboarding(user.uid, false);
         update(ref(fbDb(), `users/${user.uid}`), { onboardingCompleted: false }).catch(() => {});
-        if (user.email) await set(ref(fbDb(), `emails/${emailKey(user.email)}`), true).catch(() => {});
+        const ek = user.email ? emailKey(user.email) : null;
+        if (ek) await set(ref(fbDb(), `emails/${ek}`), true).catch(() => {});
       }
       await rememberSignIn();
       return await profile(user);

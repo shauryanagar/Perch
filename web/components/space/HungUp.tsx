@@ -3,8 +3,7 @@
 import { useRef, useState } from "react";
 import { useAuth } from "@/lib/auth/context";
 import type { User } from "@/lib/auth/types";
-import { putBlob } from "@/lib/store/blobs";
-import { hangUp, newId } from "@/lib/store/spaces";
+import { FILE_KIND_LABEL, hangUpFile } from "@/lib/store/upload";
 import type { HungFile } from "@/lib/store/types";
 import { useSeed } from "@/lib/seed";
 import { rng } from "@/lib/random";
@@ -13,21 +12,6 @@ import { rng } from "@/lib/random";
  * "hung up": the files for this deadline, pegged to a little line like notes
  * on a string. Tap one to read it (and snip from it). The dashed one hangs a new file.
  */
-
-/** Files travel through the database for now (lib/store/blobs.ts), so they stay modest. */
-const MAX_MB = 8;
-const KIND: Record<HungFile["kind"], string> = { pdf: "PDF", image: "Photo", text: "Notes", deck: "Flashcards" };
-/** An .apkg is boiled down before it goes up, so it can start out bigger. */
-const MAX_APKG_MB = 150;
-
-function kindOf(f: File): HungFile["kind"] | null {
-  if (/\.apkg$/i.test(f.name)) return "deck";
-  if (f.type === "application/pdf" || /\.pdf$/i.test(f.name)) return "pdf";
-  if (f.type.startsWith("image/")) return "image";
-  if (f.type.startsWith("text/") || /\.(txt|md)$/i.test(f.name)) return "text";
-  return null;
-}
-
 export function HungUp({
   spaceId,
   me,
@@ -52,39 +36,18 @@ export function HungUp({
   const seed = useSeed(`hung:${spaceId}`);
   const allowHang = canHang && !isFinished;
 
-  const add = async (f: File | undefined) => {
-    if (!f) return;
-    if (!requireVerifiedForUpload()) return;
-    const kind = kindOf(f);
-    if (!kind) return flash("PDFs, photos, text files or Anki decks.");
-    const cap = kind === "deck" ? MAX_APKG_MB : MAX_MB;
-    if (f.size > cap * 1024 * 1024) return flash(`That's over ${cap} MB. Too heavy for the string.`);
-    const id = newId("file");
-    let body: Blob = f;
-    let name = f.name.replace(/\.[a-z0-9]+$/i, "");
-    if (kind === "deck") {
-      setBusy(true);
-      try {
-        const { packApkg, readDeck } = await import("@/lib/deck/pack");
-        body = await packApkg(f);
-        name = (await readDeck(body))?.name || name;
-      } catch (e) {
-        setBusy(false);
-        return flash(e instanceof Error && e.message === "empty" ? "That deck has no cards in it." : "Couldn't read that deck.");
-      }
-    }
-    try {
-      await putBlob(spaceId, id, body);
-    } catch {
-      setBusy(false);
-      return flash("Couldn't hang that one up.");
-    }
-    setBusy(false);
-    hangUp(spaceId, { id, name: name.slice(0, 40), kind, blob: id, by: me, addedAt: Date.now() });
-  };
   const flash = (t: string) => {
     setNote(t);
     setTimeout(() => setNote(null), 2600);
+  };
+
+  const add = async (f: File | undefined) => {
+    if (!f) return;
+    if (!requireVerifiedForUpload()) return;
+    if (/\.apkg$/i.test(f.name)) setBusy(true);
+    const res = await hangUpFile(spaceId, f, me);
+    setBusy(false);
+    if (!res.ok) flash(res.error);
   };
 
   return (
@@ -103,7 +66,7 @@ export function HungUp({
                 <button type="button" className="hung-card" onClick={() => onOpen(f)}>
                   <span className="hung-name">{f.name}</span>
                   <span className="hand hung-meta">
-                    {KIND[f.kind]}, from {f.by === me ? "you" : (people[f.by]?.name ?? "someone")}
+                    {FILE_KIND_LABEL[f.kind]}, from {f.by === me ? "you" : (people[f.by]?.name ?? "someone")}
                   </span>
                 </button>
               </li>

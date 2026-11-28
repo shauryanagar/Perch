@@ -24,26 +24,34 @@ const KEEP: Record<string, string> = {
   BR: "br",
 };
 const DROP = new Set(["SCRIPT", "STYLE", "TEMPLATE", "IFRAME", "OBJECT", "EMBED", "META", "LINK", "TITLE", "HEAD"]);
+const MAX_HTML_LEN = 200_000;
+const MAX_DEPTH = 32;
+const MAX_NODES = 2000;
 
 const cache = new Map<string, string>();
 
 export function sanitize(html: string): string {
-  if (typeof document === "undefined") return escapeHtml(html);
-  const hit = cache.get(html);
+  if (typeof html !== "string") return "";
+  const capped = html.length > MAX_HTML_LEN ? html.slice(0, MAX_HTML_LEN) : html;
+  if (typeof document === "undefined") return escapeHtml(capped);
+  const hit = cache.get(capped);
   if (hit !== undefined) return hit;
   const tpl = document.createElement("template");
-  tpl.innerHTML = html;
+  tpl.innerHTML = capped;
   const out = document.createElement("div");
-  copy(tpl.content, out);
+  copy(tpl.content, out, 0, { count: 0 });
   const clean = out.innerHTML;
   if (cache.size > 400) cache.clear();
-  cache.set(html, clean);
+  cache.set(capped, clean);
   return clean;
 }
 
-function copy(from: Node, to: Node) {
+function copy(from: Node, to: Node, depth: number, budget: { count: number }) {
+  if (depth > MAX_DEPTH || budget.count >= MAX_NODES) return;
   for (const n of Array.from(from.childNodes)) {
+    if (budget.count >= MAX_NODES) return;
     if (n.nodeType === Node.TEXT_NODE) {
+      budget.count++;
       // (Zero-width spaces are where the caret stepped out of a superscript; they've done their job.)
       to.appendChild(document.createTextNode((n.textContent ?? "").replace(/\u200B/g, "")));
       continue;
@@ -51,6 +59,7 @@ function copy(from: Node, to: Node) {
     if (n.nodeType !== Node.ELEMENT_NODE) continue;
     const el = n as HTMLElement;
     if (DROP.has(el.tagName)) continue;
+    budget.count++;
     const tag = KEEP[el.tagName];
     let target: Node = to;
     if (tag) {
@@ -74,7 +83,7 @@ function copy(from: Node, to: Node) {
       }
     }
     if (tag === "br") continue;
-    copy(el, target);
+    copy(el, target, depth + 1, budget);
   }
 }
 
@@ -84,8 +93,10 @@ export function escapeHtml(text: string) {
 
 /** The words alone, one line per block, for previews and "is it empty?". */
 export function toPlain(html: string): string {
+  if (typeof html !== "string") return "";
   if (typeof document === "undefined") return html.replace(/<[^>]+>/g, " ");
-  const el = document.createElement("div");
-  el.innerHTML = html.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(div|p|li|h\d)>/gi, "\n</$1>");
-  return (el.textContent ?? "").replace(/\n{3,}/g, "\n\n").trim();
+  // <template> parses in an inert document so inline event handlers never execute.
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html.slice(0, MAX_HTML_LEN).replace(/<br\s*\/?>/gi, "\n").replace(/<\/(div|p|li|h\d)>/gi, "\n</$1>");
+  return (tpl.content.textContent ?? "").replace(/\n{3,}/g, "\n\n").trim();
 }

@@ -113,23 +113,36 @@ export function GeneralOnboarding({ user }: { user: User }) {
     }
 
     const startDy = -Math.max(260, window.innerHeight * 0.52);
-    birdHandle.current?.flap(0.75);
-    const anim = wrap.animate(
-      [
-        { transform: `translate3d(0px, ${startDy.toFixed(1)}px, 0) rotate(-4deg)` },
-        { transform: `translate3d(0px, ${(startDy * 0.25).toFixed(1)}px, 0) rotate(2deg)`, offset: 0.68 },
-        { transform: "translate3d(0px, 0px, 0) rotate(0deg)" },
-      ],
-      { duration: 760, easing: "cubic-bezier(0.22, 0.85, 0.36, 1)" },
-    );
+    const frames: Keyframe[] = [];
+    const N = 24;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      // Smooth cubic ease-out drop with gentle deceleration into the branch.
+      const ease = 1 - Math.pow(1 - t, 2.7);
+      const y = startDy * (1 - ease);
+      const rot = -4 * (1 - t) + 2.2 * Math.sin(Math.PI * t) * (1 - t);
+      frames.push({
+        transform: `translate3d(0px, ${y.toFixed(1)}px, 0) rotate(${rot.toFixed(2)}deg)`,
+        offset: t,
+      });
+    }
+
+    let anim: Animation | null = null;
     let holdTimer: ReturnType<typeof setTimeout> | null = null;
-    anim.onfinish = () => {
-      birdHandle.current?.touchdown();
-      holdTimer = setTimeout(() => {
-        birdHandle.current?.look("viewer", { blink: true });
-      }, 480);
-    };
+    // Wait one rAF so React commits `.is-shown` and WebGL flushes frame 0 before starting WAAPI.
+    const startRaf = requestAnimationFrame(() => {
+      birdHandle.current?.flap(0.88);
+      anim = wrap.animate(frames, { duration: 780, easing: "linear", fill: "backwards" });
+      anim.onfinish = () => {
+        birdHandle.current?.touchdown();
+        holdTimer = setTimeout(() => {
+          birdHandle.current?.look("viewer", { blink: true });
+        }, 460);
+      };
+    });
     return () => {
+      cancelAnimationFrame(startRaf);
+      anim?.cancel();
       if (holdTimer) clearTimeout(holdTimer);
     };
   }, [birdReady, gaveUpWebgl, measureAnchor]);

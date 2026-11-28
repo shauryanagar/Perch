@@ -31,7 +31,9 @@ export function useMarks(spaceId: string, fileId: string): Mark[] {
     const out: Mark[] = [];
     for (const [id, r] of Object.entries(raw ?? NONE)) {
       try {
-        out.push({ id, by: r.by, p: r.p, c: r.c, w: r.w, hl: r.hl, pts: JSON.parse(r.j), at: r.at });
+        const pts = JSON.parse(r.j) as unknown;
+        if (!Array.isArray(pts)) continue;
+        out.push({ id, by: r.by, p: r.p, c: r.c, w: r.w, hl: r.hl, pts, at: r.at });
       } catch {}
     }
     // Highlighter under pen; otherwise in the order they were made.

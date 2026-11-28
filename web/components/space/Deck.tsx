@@ -109,7 +109,7 @@ function CramView({ spaceId, fileId, deck }: { spaceId: string; fileId: string; 
       <div className="deck-progress" aria-hidden>
         <span
           style={{
-            width: `${(cram.done.length / Math.max(1, cram.done.length + cram.left.length)) * 100}%`,
+            transform: `scaleX(${cram.done.length / Math.max(1, cram.done.length + cram.left.length)})`,
           }}
         />
       </div>

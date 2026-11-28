@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { SAFE_KEY, allowRequest, bearerToken, clientKey, isSpaceMember, uidOf } from "@/lib/firebase/server";
 
 /**
  * The key to a branch's LiveKit room, for Talk (lib/voice/livekit.ts).
@@ -18,17 +19,21 @@ import { createHmac } from "node:crypto";
 
 export const dynamic = "force-dynamic";
 
-// Public project identifiers (the same ones the browser uses; see lib/firebase/app.ts).
-const FIREBASE_API_KEY = "AIzaSyB3d6nsfpjBOUnuXUum5dNr3pBtC5sgYkE";
-const DATABASE_URL = "https://perch-study-7128-default-rtdb.firebaseio.com";
-
 const TOKEN_TTL_S = 6 * 3600;
+const MAX_BODY_BYTES = 4096;
 
 function env() {
-  const url = process.env.LIVEKIT_URL;
-  const key = process.env.LIVEKIT_API_KEY;
-  const secret = process.env.LIVEKIT_API_SECRET;
-  return url && key && secret ? { url, key, secret } : null;
+  const url = process.env.LIVEKIT_URL?.trim();
+  const key = process.env.LIVEKIT_API_KEY?.trim();
+  const secret = process.env.LIVEKIT_API_SECRET?.trim();
+  if (!url || !key || !secret) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "wss:" && parsed.protocol !== "https:") return null;
+  } catch {
+    return null;
+  }
+  return { url, key, secret };
 }
 
 export async function GET() {
@@ -44,45 +49,45 @@ function sign(claims: Record<string, unknown>, secret: string) {
   return `${head}.${body}.${sig}`;
 }
 
-/** Who this Firebase ID token belongs to, or null. Google checks the signature and expiry. */
-async function uidOf(idToken: string): Promise<string | null> {
-  const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_API_KEY}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ idToken }),
-    cache: "no-store",
-  });
-  if (!res.ok) return null;
-  const j = (await res.json()) as { users?: { localId?: string }[] };
-  return j.users?.[0]?.localId ?? null;
-}
-
-async function isMember(space: string, uid: string, idToken: string) {
-  const res = await fetch(`${DATABASE_URL}/spaces/${space}/members/${uid}.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" });
-  return res.ok && (await res.json()) != null;
-}
-
-// Database keys can't hold these; anything else odd is refused too.
-const SAFE = /^[A-Za-z0-9_-]{1,64}$/;
-
 export async function POST(req: Request) {
   const lk = env();
-  if (!lk) return Response.json({ error: "not set up" }, { status: 503 });
+  if (!lk) return Response.json({ error: "not set up" }, { status: 503, headers: { "Cache-Control": "no-store" } });
 
-  const idToken = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  if (!allowRequest(clientKey(req, "voice"), 30, 60_000)) {
+    return Response.json({ error: "too many requests" }, { status: 429, headers: { "Cache-Control": "no-store" } });
+  }
+
+  const contentLength = Number(req.headers.get("content-length") || "0");
+  if (contentLength > MAX_BODY_BYTES) {
+    return Response.json({ error: "bad request" }, { status: 413, headers: { "Cache-Control": "no-store" } });
+  }
+
+  const idToken = bearerToken(req);
   let body: { space?: unknown; tab?: unknown };
   try {
-    body = await req.json();
+    const raw = await req.text();
+    if (raw.length > MAX_BODY_BYTES) {
+      return Response.json({ error: "bad request" }, { status: 413, headers: { "Cache-Control": "no-store" } });
+    }
+    body = JSON.parse(raw) as { space?: unknown; tab?: unknown };
   } catch {
-    return Response.json({ error: "bad request" }, { status: 400 });
+    return Response.json({ error: "bad request" }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
-  const space = typeof body.space === "string" ? body.space : "";
-  const tab = typeof body.tab === "string" ? body.tab : "";
-  if (!idToken || !SAFE.test(space) || !SAFE.test(tab)) return Response.json({ error: "bad request" }, { status: 400 });
+
+  const space = typeof body?.space === "string" ? body.space : "";
+  const tab = typeof body?.tab === "string" ? body.tab : "";
+  if (!idToken || !SAFE_KEY.test(space) || !SAFE_KEY.test(tab)) {
+    return Response.json({ error: "bad request" }, { status: 400, headers: { "Cache-Control": "no-store" } });
+  }
 
   const uid = await uidOf(idToken).catch(() => null);
-  if (!uid || !SAFE.test(uid)) return Response.json({ error: "signed out" }, { status: 401 });
-  if (!(await isMember(space, uid, idToken).catch(() => false))) return Response.json({ error: "not on this branch" }, { status: 403 });
+  if (!uid) return Response.json({ error: "signed out" }, { status: 401, headers: { "Cache-Control": "no-store" } });
+  if (!allowRequest(`voice:uid:${uid}`, 20, 60_000)) {
+    return Response.json({ error: "too many requests" }, { status: 429, headers: { "Cache-Control": "no-store" } });
+  }
+  if (!(await isSpaceMember(space, uid, idToken).catch(() => false))) {
+    return Response.json({ error: "not on this branch" }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
 
   const now = Math.floor(Date.now() / 1000);
   const token = sign(

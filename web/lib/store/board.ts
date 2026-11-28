@@ -73,7 +73,9 @@ function attach(spaceId: string, s: State) {
       // Our own change coming back, or nothing new: keep the object we already have.
       if (had && had.j === v.j && had.o === v.o) return;
       try {
-        s.maps[k].set(snap.key, { o: v.o, j: v.j, v: had && had.j === v.j ? had.v : JSON.parse(v.j) });
+        const parsed = had && had.j === v.j ? had.v : (JSON.parse(v.j) as { id?: unknown });
+        if (!parsed || typeof parsed !== "object" || typeof parsed.id !== "string") return;
+        s.maps[k].set(snap.key, { o: Number(v.o) || 0, j: v.j, v: parsed as { id: string } });
       } catch {
         return;
       }

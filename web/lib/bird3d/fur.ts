@@ -132,14 +132,14 @@ const fragment = /* glsl */ `
 
     float alpha = 1.0;
     if (uIsShell > 0.5) {
+      if (vMask < 0.02) discard;
+      float sil = mix(0.1, 1.0, smoothstep(0.2, 0.9, 1.0 - facing));
+      float fade = (1.0 - h * h * 0.5) * sil * vMask;
+      if (fade < 0.015) discard;
       vec3 q = vRoot * uDensity;
       float n = vnoise(q) * 0.62 + vnoise(q * 2.3 + 3.7) * 0.38;
       float thresh = mix(0.3, 0.72, h);
-      alpha = smoothstep(thresh - 0.14, thresh + 0.14, n);
-      alpha *= 1.0 - h * h * 0.5;
-      // Fluff shows at the silhouette; face-on it stays faint, so the body reads clean.
-      alpha *= mix(0.1, 1.0, smoothstep(0.2, 0.9, 1.0 - facing));
-      alpha *= vMask;
+      alpha = smoothstep(thresh - 0.14, thresh + 0.14, n) * fade;
       if (alpha < 0.01) discard;
     }
     gl_FragColor = vec4(col, alpha);

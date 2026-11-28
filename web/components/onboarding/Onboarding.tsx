@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth/context";
 import { AuthError, hasCompletedOnboarding, hasProfile } from "@/lib/auth/types";
@@ -216,7 +216,8 @@ export function Onboarding() {
   // Each bird faces its own way (seeded). It should fly in head-first, so it
   // comes from whichever side it's facing. Same seed as <Bird> uses.
   const birdId = auth.user?.uid ?? "you";
-  const facingRight = birdParams(useSeed(`bird:${birdId}`)).yaw > 0;
+  const birdSeed = useSeed(`bird:${birdId}`);
+  const facingRight = useMemo(() => birdParams(birdSeed).yaw > 0, [birdSeed]);
 
   const onBirdHandle = useCallback((h: BirdHandle | null) => {
     bird.current = h;
@@ -279,26 +280,34 @@ export function Onboarding() {
       const p = path(flightEase(t));
       // Leans into the glide, levels off to land.
       const lean = (facingRight ? 9 : -9) * Math.sin(Math.PI * Math.min(1, t * 1.15));
-      frames.push({ transform: `translate(${(p.x - end.x).toFixed(1)}px, ${(p.y - end.y).toFixed(1)}px) rotate(${lean.toFixed(2)}deg)`, offset: t });
+      frames.push({
+        transform: `translate3d(${(p.x - end.x).toFixed(1)}px, ${(p.y - end.y).toFixed(1)}px, 0) rotate(${lean.toFixed(2)}deg)`,
+        offset: t,
+      });
     }
     setFlying(true);
-    const anim = flyer.animate(frames, { duration: FLIGHT_MS, delay: FLIGHT_DELAY, easing: "linear", fill: "backwards" });
-    // Wings follow the flight's own clock, not a timer: if the page is busy when
-    // the flight starts, a timer drifts and the bird lands first, flaps after.
-    // Flaps the whole way in (no pauses), quickening to brake, and carries on
-    // a beat past touchdown.
+
+    let anim: Animation | null = null;
+    let takeoffTimer: ReturnType<typeof setTimeout> | null = null;
+    let landedTimer: ReturnType<typeof setTimeout> | null = null;
     const flightS = FLIGHT_MS / 1000;
-    const waitForTakeoff = () => {
-      if (anim.playState === "finished") return;
-      if ((Number(anim.currentTime) || 0) >= FLIGHT_DELAY) bird.current?.flap(flightS + 0.45);
-      else requestAnimationFrame(waitForTakeoff);
-    };
-    requestAnimationFrame(waitForTakeoff);
-    // Runs once: `flying` flips true above, so this effect won't start a second flight.
-    anim.onfinish = () => {
-      bird.current?.land();
-      // Let it do its little routine before the card asks for attention.
-      setTimeout(() => setLanded(true), 1100);
+    // Wait one rAF so React commits the trail SVG and `.is-shown` before WAAPI frame 0 starts.
+    const startRaf = requestAnimationFrame(() => {
+      anim = flyer.animate(frames, { duration: FLIGHT_MS, delay: FLIGHT_DELAY, easing: "linear", fill: "backwards" });
+      anim.ready.then(() => {
+        takeoffTimer = setTimeout(() => bird.current?.flap(flightS + 0.45), FLIGHT_DELAY);
+      });
+      anim.onfinish = () => {
+        bird.current?.land();
+        // Let it do its little routine before the card asks for attention.
+        landedTimer = setTimeout(() => setLanded(true), 1100);
+      };
+    });
+    return () => {
+      cancelAnimationFrame(startRaf);
+      if (takeoffTimer) clearTimeout(takeoffTimer);
+      if (landedTimer) clearTimeout(landedTimer);
+      anim?.cancel();
     };
   }, [step, birdReady, gaveUp, landed, flying, facingRight]);
 

@@ -17,6 +17,7 @@ import { fbDb } from "@/lib/firebase/app";
 
 /** Bytes per piece, before base64 (which makes it a third bigger). */
 const PIECE = 240 * 1024;
+const MAX_CHUNKS = 64;
 const DB = "perch-blobs";
 const STORE = "blobs";
 
@@ -59,6 +60,21 @@ async function cacheGet(key: string): Promise<Blob | null> {
   }
 }
 
+async function cacheDelete(key: string) {
+  try {
+    const db = await idb();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(STORE, "readwrite");
+      tx.objectStore(STORE).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+    db.close();
+  } catch {
+    /* ignore */
+  }
+}
+
 function toBase64(piece: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
@@ -68,16 +84,21 @@ function toBase64(piece: Blob): Promise<string> {
   });
 }
 
-function fromBase64(s: string) {
-  const bin = atob(s);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
+function fromBase64(s: string): Uint8Array<ArrayBuffer> | null {
+  try {
+    const bin = atob(s);
+    const out = new Uint8Array(new ArrayBuffer(bin.length));
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch {
+    return null;
+  }
 }
 
 export async function putBlob(spaceId: string, id: string, blob: Blob) {
   const base = `blobs/${spaceId}/${id}`;
   const n = Math.max(1, Math.ceil(blob.size / PIECE));
+  if (n > MAX_CHUNKS) throw new Error("too-big");
   for (let i = 0; i < n; i++) {
     await set(ref(fbDb(), `${base}/chunks/${i}`), await toBase64(blob.slice(i * PIECE, (i + 1) * PIECE)));
   }
@@ -91,25 +112,35 @@ export async function getBlob(spaceId: string, id: string): Promise<Blob | null>
   const hit = await cacheGet(key);
   if (hit) return hit;
   const snap = await get(ref(fbDb(), `blobs/${key}`));
-  const v = snap.val() as { meta?: { type: string; n: number }; chunks?: string[] | Record<string, string> } | null;
-  if (!v?.meta || !v.chunks) return null;
+  const v = snap.val() as { meta?: { type?: string; n?: number }; chunks?: string[] | Record<string, string> } | null;
+  const n = v?.meta?.n;
+  if (!v?.meta || !v.chunks || typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > MAX_CHUNKS) return null;
   const parts: BlobPart[] = [];
-  for (let i = 0; i < v.meta.n; i++) {
+  for (let i = 0; i < n; i++) {
     const piece = (v.chunks as Record<string, string>)[i];
     if (typeof piece !== "string") return null;
-    parts.push(fromBase64(piece));
+    const bytes = fromBase64(piece);
+    if (!bytes) return null;
+    parts.push(bytes);
   }
-  const blob = new Blob(parts, { type: v.meta.type });
+  const type = typeof v.meta.type === "string" ? v.meta.type.slice(0, 128) : "application/octet-stream";
+  const blob = new Blob(parts, { type });
   cachePut(key, blob);
   return blob;
 }
 
-export async function deleteBlob(spaceId: string, id: string) {
-  await set(ref(fbDb(), `blobs/${spaceId}/${id}`), null).catch(() => {});
-}
-
 /** Object URLs, cached per id so a photo on the board isn't re-read every render. */
 const urls = new Map<string, Promise<string | null>>();
+
+export async function deleteBlob(spaceId: string, id: string) {
+  const key = `${spaceId}/${id}`;
+  const existing = urls.get(key);
+  urls.delete(key);
+  existing?.then((u) => u && URL.revokeObjectURL(u)).catch(() => {});
+  void cacheDelete(key);
+  await set(ref(fbDb(), `blobs/${key}`), null).catch(() => {});
+}
+
 export function blobUrl(spaceId: string, id: string) {
   const key = `${spaceId}/${id}`;
   let p = urls.get(key);

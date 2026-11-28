@@ -37,6 +37,8 @@ export type RawDeck = {
 
 /** Enough for any real deck; stops a huge one from freezing the tab. */
 export const MAX_CARDS = 5000;
+const MAX_ZIP_BYTES = 260 * 1024 * 1024;
+const MAX_TMPL_LEN = 20_000;
 
 type Template = { qfmt: string; afmt: string };
 type NoteType = { cloze: boolean; fields: string[]; tmpls: Template[] };
@@ -48,13 +50,22 @@ const text = (b: Uint8Array) => new TextDecoder().decode(b);
 export async function readApkg(bytes: Uint8Array, loadSql: () => Promise<SqlJsStatic>, fallbackName = "Deck"): Promise<RawDeck> {
   let zip: Record<string, Uint8Array>;
   try {
-    zip = unzipSync(bytes);
+    let total = 0;
+    zip = unzipSync(bytes, {
+      filter(file) {
+        if (file.originalSize > MAX_ZIP_BYTES) throw new Error("too-big");
+        total += file.originalSize;
+        if (total > MAX_ZIP_BYTES) throw new Error("too-big");
+        return true;
+      },
+    });
   } catch {
     throw new Error("not-a-deck");
   }
   let colBytes = zip["collection.anki21b"] ?? zip["collection.anki21"] ?? zip["collection.anki2"];
   if (!colBytes) throw new Error("not-a-deck");
   if (isZstd(colBytes)) colBytes = unzstd(colBytes);
+  if (colBytes.byteLength > MAX_ZIP_BYTES) throw new Error("not-a-deck");
 
   const SQL = await loadSql();
   const db = new SQL.Database(colBytes);
@@ -233,13 +244,13 @@ function nonEmpty(v: string | undefined) {
 
 /** The bit of Anki's template language people actually use. */
 export function render(tmpl: string, ctx: Ctx): string {
-  let s = tmpl;
+  let s = tmpl.length > MAX_TMPL_LEN ? tmpl.slice(0, MAX_TMPL_LEN) : tmpl;
   // {{#Field}}…{{/Field}} and {{^Field}}…{{/Field}}, innermost first.
   const section = /\{\{([#^])\s*([^}]+?)\s*\}\}((?:(?!\{\{[#^])[\s\S])*?)\{\{\/\s*\2\s*\}\}/;
   for (let guard = 0; guard < 200 && section.test(s); guard++) {
     s = s.replace(section, (_, kind: string, name: string, body: string) => {
       const field = name.split(":").pop()!.trim();
-      const on = /^c\d+$/.test(field) ? ctx.cloze === Number(field.slice(1)) : nonEmpty(ctx.fields[field]);
+      const on = /^c\d+$/.test(field) ? ctx.cloze === Number(field.slice(1)) : nonEmpty(Object.hasOwn(ctx.fields, field) ? ctx.fields[field] : undefined);
       return (kind === "#") === on ? body : "";
     });
   }
@@ -248,7 +259,7 @@ export function render(tmpl: string, ctx: Ctx): string {
     const parts = tag.split(":");
     const field = parts.pop()!.trim();
     const filters = parts.map((p) => p.trim());
-    let v = ctx.fields[field] ?? "";
+    let v = Object.hasOwn(ctx.fields, field) ? ctx.fields[field] : "";
     if (filters.includes("type") || filters.includes("tts") || filters.includes("image-occlusion")) return "";
     for (const f of filters.reverse()) {
       if (f === "cloze") v = cloze(v, ctx.cloze, ctx.side);
@@ -323,6 +334,7 @@ function pbEach(b: Uint8Array, fn: (field: number, val: PbVal, i: number) => voi
     if (wire === 0) fn(field, varint(), i);
     else if (wire === 2) {
       const len = varint();
+      if (!Number.isFinite(len) || len < 0 || p + len > b.length) return;
       fn(field, b.subarray(p, p + len), i);
       p += len;
     } else if (wire === 1) p += 8;

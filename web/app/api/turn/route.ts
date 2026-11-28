@@ -1,3 +1,5 @@
+import { allowRequest, bearerToken, clientKey, uidOf } from "@/lib/firebase/server";
+
 /**
  * Relay servers for Talk (lib/voice/call.ts).
  *
@@ -10,8 +12,9 @@
  *   Cloudflare: CF_TURN_KEY_ID + CF_TURN_API_TOKEN   (Realtime → TURN keys)
  *   Metered:    METERED_DOMAIN + METERED_API_KEY     (e.g. perch.metered.live)
  *
- * With neither, this answers with public STUN only: direct connections still
- * work, relayed ones don't.
+ * Requires an authenticated Firebase ID token so TURN relay credentials cannot
+ * be harvested by anonymous callers. With no provider configured, returns public
+ * STUN only.
  */
 
 export const dynamic = "force-dynamic";
@@ -19,16 +22,18 @@ export const dynamic = "force-dynamic";
 type IceServer = { urls: string | string[]; username?: string; credential?: string };
 
 const STUN: IceServer[] = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
+const UPSTREAM_TIMEOUT_MS = 6000;
 
 async function cloudflare(): Promise<IceServer[] | null> {
-  const id = process.env.CF_TURN_KEY_ID;
-  const token = process.env.CF_TURN_API_TOKEN;
+  const id = process.env.CF_TURN_KEY_ID?.trim();
+  const token = process.env.CF_TURN_API_TOKEN?.trim();
   if (!id || !token) return null;
-  const res = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${id}/credentials/generate-ice-servers`, {
+  const res = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(id)}/credentials/generate-ice-servers`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ ttl: 6 * 3600 }),
     cache: "no-store",
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
   });
   if (!res.ok) return null;
   const j = (await res.json()) as { iceServers?: IceServer | IceServer[] };
@@ -37,16 +42,33 @@ async function cloudflare(): Promise<IceServer[] | null> {
 }
 
 async function metered(): Promise<IceServer[] | null> {
-  const domain = process.env.METERED_DOMAIN;
-  const key = process.env.METERED_API_KEY;
-  if (!domain || !key) return null;
-  const res = await fetch(`https://${domain}/api/v1/turn/credentials?apiKey=${encodeURIComponent(key)}`, { cache: "no-store" });
+  const domain = process.env.METERED_DOMAIN?.trim();
+  const key = process.env.METERED_API_KEY?.trim();
+  if (!domain || !key || !/^[a-z0-9.-]+$/i.test(domain)) return null;
+  const res = await fetch(`https://${domain}/api/v1/turn/credentials?apiKey=${encodeURIComponent(key)}`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+  });
   if (!res.ok) return null;
   const j = (await res.json()) as IceServer[];
   return Array.isArray(j) && j.length ? j : null;
 }
 
-export async function GET() {
+export async function GET(req: Request) {
+  if (!allowRequest(clientKey(req, "turn"), 30, 60_000)) {
+    return Response.json({ error: "too many requests" }, { status: 429, headers: { "Cache-Control": "no-store" } });
+  }
+
+  const idToken = bearerToken(req);
+  if (!idToken) {
+    return Response.json({ error: "signed out" }, { status: 401, headers: { "Cache-Control": "no-store" } });
+  }
+
+  const uid = await uidOf(idToken).catch(() => null);
+  if (!uid || !allowRequest(`turn:uid:${uid}`, 20, 60_000)) {
+    return Response.json({ error: uid ? "too many requests" : "signed out" }, { status: uid ? 429 : 401, headers: { "Cache-Control": "no-store" } });
+  }
+
   let relays: IceServer[] | null = null;
   try {
     relays = (await cloudflare()) ?? (await metered());
@@ -55,7 +77,6 @@ export async function GET() {
   }
   return Response.json(
     { iceServers: relays ? [...STUN, ...relays] : STUN, relay: !!relays },
-    // Credentials last hours; the browser can keep them for one.
-    { headers: { "Cache-Control": "private, max-age=3600" } },
+    { headers: { "Cache-Control": "private, no-store", Vary: "Authorization" } },
   );
 }

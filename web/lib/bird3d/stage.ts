@@ -9,7 +9,7 @@ import { BOX_BELOW, BOX_H, BOX_W, type BirdParams, type EmoteId, type HatId, typ
  * takes pointer events like any element). Every frame the stage renders each
  * visible bird into the corner of a shared offscreen WebGL canvas and copies
  * the pixels across. Browsers cap WebGL contexts at ~16, and a slow
- * Chromebook would hate even three, so this matters.
+ * Chromebook or iPhone would hate even three, so this matters.
  */
 
 type Entry = {
@@ -27,13 +27,8 @@ type Entry = {
   dirty: boolean;
 };
 
-/**
- * Render at 2× the display size and scale down. MSAA only smooths geometry
- * edges; the fluff is noise inside the shader, and only supersampling
- * anti-aliases that. Birds are small, so 4× the pixels is still cheap.
- */
-const SUPERSAMPLE = 2;
-const MAX_RENDER_SCALE = 4;
+const MAX_RENDER_SCALE_DESKTOP = 3.5;
+const MAX_RENDER_SCALE_MOBILE = 2.5;
 
 export type BirdHandle = {
   setState(s: BirdState): void;
@@ -50,6 +45,14 @@ export type BirdHandle = {
   dispose(): void;
 };
 
+function isMobileDevice() {
+  if (typeof window === "undefined") return false;
+  return (
+    /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+    window.matchMedia("(pointer: coarse)").matches
+  );
+}
+
 function isWeakDevice() {
   const nav = navigator as Navigator & { deviceMemory?: number };
   return (nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 4;
@@ -64,6 +67,7 @@ class Stage {
   private raf = 0;
   private last = 0;
   private accum = 0;
+  readonly mobile = isMobileDevice();
   readonly weak = isWeakDevice();
   readonly reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   readonly shells: number;
@@ -72,15 +76,14 @@ class Stage {
   private glH = 0;
 
   constructor() {
-    // Soft blended shells need fewer layers than cut-out strands, so even weak
-    // devices can afford sharp pixels (birds are small; fill-rate is cheap).
-    this.shells = this.weak ? 8 : 14;
+    // Mobile GPUs (especially iPhone tile renderers) pay heavily for high shell overdraw + MSAA.
+    this.shells = this.mobile ? 7 : this.weak ? 8 : 14;
     this.dpr = window.devicePixelRatio || 1;
     this.renderer = new THREE.WebGLRenderer({
       alpha: true,
-      antialias: true,
+      antialias: !this.mobile && !this.weak,
       premultipliedAlpha: true,
-      powerPreference: "low-power",
+      powerPreference: this.mobile ? "default" : "low-power",
     });
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // shader colours are already display-space
     this.renderer.setPixelRatio(1);
@@ -102,14 +105,31 @@ class Stage {
 
     this.io = new IntersectionObserver(
       (items) => {
+        let woke = false;
         for (const it of items) {
-          for (const e of this.entries) if (e.canvas === it.target) e.visible = it.isIntersecting;
+          for (const e of this.entries) {
+            if (e.canvas !== it.target) continue;
+            if (!e.visible && it.isIntersecting) {
+              woke = true;
+              e.dirty = true;
+            }
+            e.visible = it.isIntersecting;
+          }
         }
+        if (woke && !this.raf) this.kick();
       },
       { rootMargin: "100px" },
     );
     this.ro = new ResizeObserver((items) => {
-      for (const it of items) for (const e of this.entries) if (e.canvas === it.target) this.measure(e);
+      let resized = false;
+      for (const it of items) {
+        for (const e of this.entries) {
+          if (e.canvas !== it.target) continue;
+          this.measure(e);
+          if (e.dirty) resized = true;
+        }
+      }
+      if (resized && !this.raf) this.kick();
     });
 
     document.addEventListener("visibilitychange", () => this.kick());
@@ -119,9 +139,14 @@ class Stage {
     // Display at the real device ratio (includes browser zoom), so zooming in stays sharp.
     const cw = e.canvas.clientWidth;
     const ch = e.canvas.clientHeight;
-    const w = Math.max(1, Math.round(cw * this.dpr));
-    const h = Math.max(1, Math.round(ch * this.dpr));
-    const scale = Math.min(this.dpr * SUPERSAMPLE, MAX_RENDER_SCALE);
+    if (!cw || !ch) return;
+    const displayDpr = this.mobile ? Math.min(this.dpr, 2.5) : this.dpr;
+    const w = Math.max(1, Math.round(cw * displayDpr));
+    const h = Math.max(1, Math.round(ch * displayDpr));
+    // Supersample moderately on mobile (1.35x, capped at 2.5x) and skip 4x on tiny mini-birds.
+    const superSample = cw <= 90 ? 1.25 : this.mobile ? 1.35 : 1.85;
+    const maxScale = cw <= 90 ? 2.2 : this.mobile ? MAX_RENDER_SCALE_MOBILE : MAX_RENDER_SCALE_DESKTOP;
+    const scale = Math.min(this.dpr * superSample, maxScale);
     const rw = Math.max(1, Math.round(cw * scale));
     const rh = Math.max(1, Math.round(ch * scale));
     if (w !== e.w || h !== e.h || rw !== e.rw || rh !== e.rh) {
@@ -132,7 +157,7 @@ class Stage {
       e.canvas.width = w;
       e.canvas.height = h;
       e.ctx.imageSmoothingEnabled = true;
-      e.ctx.imageSmoothingQuality = "high";
+      e.ctx.imageSmoothingQuality = this.mobile || this.weak ? "medium" : "high";
       e.dirty = true;
     }
     if (rw > this.glW || rh > this.glH) {
@@ -161,8 +186,9 @@ class Stage {
     this.io.observe(canvas);
     this.ro.observe(canvas);
 
-    // Settle into the starting pose instantly (no one should watch a bird fall asleep on page load).
+    // Settle into the starting pose instantly and pre-compile shaders before any flight starts.
     for (let i = 0; i < 120; i++) model.update(1 / 60);
+    this.renderer.compile(scene, this.camera);
     this.renderOne(e);
     this.kick();
 
@@ -173,14 +199,17 @@ class Stage {
       },
       setAccent: (hex) => {
         model.setAccent(hex);
+        e.dirty = true;
         this.kick();
       },
       setHat: (hat) => {
         model.setHat(hat);
+        e.dirty = true;
         this.kick();
       },
       setLower: (lower) => {
         model.setLower(lower);
+        e.dirty = true;
         this.kick();
       },
       playEmote: (emote) => {
@@ -207,24 +236,32 @@ class Stage {
         model.pat(dx, dy, forceChirp);
         this.kick();
       },
-      stroke: (dx, dy) => model.stroke(dx, dy),
+      stroke: (dx, dy) => {
+        model.stroke(dx, dy);
+        this.kick();
+      },
       dispose: () => {
         this.entries.delete(e);
         this.io.unobserve(canvas);
         this.ro.unobserve(canvas);
         model.dispose();
+        if (this.entries.size === 0) {
+          cancelAnimationFrame(this.raf);
+          this.raf = 0;
+        }
       },
     };
   }
 
   private kick() {
     cancelAnimationFrame(this.raf);
+    this.raf = 0;
     if (document.hidden || this.entries.size === 0) return;
     if (this.reduce) {
       // Reduced motion: one still frame per change, no idle animation.
       for (const e of this.entries) {
         for (let i = 0; i < 90; i++) e.model.update(1 / 60);
-        this.renderOne(e);
+        if (e.visible) this.renderOne(e);
       }
       return;
     }
@@ -233,21 +270,44 @@ class Stage {
   }
 
   private tick = (now: number) => {
-    const dt = Math.min(0.1, (now - this.last) / 1000);
-    this.last = now;
+    this.raf = 0;
+    if (document.hidden || this.entries.size === 0) return;
+
+    let visibleCount = 0;
+    let anyBusy = false;
+    let anyDirty = false;
+    for (const e of this.entries) {
+      if (!e.visible) continue;
+      visibleCount++;
+      if (e.dirty) anyDirty = true;
+      if (e.model.isBusy()) anyBusy = true;
+    }
+
+    // Don't burn CPU/GPU if every bird is off-screen (e.g. reader or modal covering the page).
+    if (visibleCount === 0) return;
+
     this.raf = requestAnimationFrame(this.tick);
 
-    // Weak devices draw at 30fps; the simulation still steps every frame's worth of time.
+    const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
+    this.last = now;
     this.accum += dt;
-    const frame = this.weak ? 1 / 30 : 0;
-    if (this.accum < frame) return;
+
+    // Cap ProMotion 120Hz displays to 60fps during active motion, and pace calm idle breathing
+    // on mobile/weak or multi-bird pages to save battery and keep scrolling buttery.
+    const activeInterval = 1 / 62;
+    const idleInterval = this.mobile || this.weak ? 1 / 24 : visibleCount > 2 ? 1 / 30 : 1 / 62;
+    const minInterval = anyBusy || anyDirty ? activeInterval : idleInterval;
+
+    if (!anyDirty && this.accum < minInterval) return;
     const step = this.accum;
     this.accum = 0;
 
     this.checkDpr();
     for (const e of this.entries) {
+      if (!e.visible) continue;
+      // If we skipped frames while idle, advance simulation by the elapsed wall time so clocks stay true.
       e.model.update(step);
-      if (e.visible) this.renderOne(e);
+      this.renderOne(e);
     }
   };
 

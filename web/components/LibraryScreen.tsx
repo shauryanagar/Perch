@@ -297,6 +297,7 @@ function LibraryBranch({
   const { requireVerifiedForUpload } = useAuth();
   const input = useRef<HTMLInputElement>(null);
   const cardsRef = useRef<HTMLUListElement>(null);
+  const inView = useRef(true);
   const lastScrollLeft = useRef(0);
   const pend = useRef({ angle: 0, vel: 0, raf: 0, lastT: 0 });
   const [busy, setBusy] = useState(false);
@@ -307,11 +308,25 @@ function LibraryBranch({
   const canHang = !finished && !searching;
 
   const kickPendulum = (impulse: number) => {
-    if (typeof window === "undefined" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!inView.current || typeof window === "undefined" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const p = pend.current;
     p.vel = Math.max(-14.6, Math.min(14.6, p.vel + impulse));
     if (p.raf) return;
     p.lastT = performance.now();
+    const list = cardsRef.current;
+    const items = list
+      ? Array.from(list.children).map((node) => {
+          const el = node as HTMLElement;
+          return {
+            el,
+            drop: Number.parseFloat(el.style.getPropertyValue("--drop")) || 0,
+            tilt: Number.parseFloat(el.style.getPropertyValue("--tilt")) || 0,
+            dir: Number.parseFloat(el.style.getPropertyValue("--dir")) || 1,
+          };
+        })
+      : [];
+    for (const it of items) it.el.style.willChange = "transform";
+
     const step = (nowT: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (nowT - p.lastT) / 1000));
       p.lastT = nowT;
@@ -319,13 +334,20 @@ function LibraryBranch({
       const accel = -140 * p.angle - 9.5 * p.vel;
       p.vel += accel * dt;
       p.angle = Math.max(-1.46, Math.min(1.46, p.angle + p.vel * dt));
-      cardsRef.current?.style.setProperty("--swing", `${p.angle.toFixed(2)}deg`);
-      if (Math.abs(p.angle) < 0.02 && Math.abs(p.vel) < 0.08) {
+      const settled = Math.abs(p.angle) < 0.02 && Math.abs(p.vel) < 0.08;
+      if (settled) {
         p.angle = 0;
         p.vel = 0;
         p.raf = 0;
-        cardsRef.current?.style.setProperty("--swing", "0deg");
+        for (const it of items) {
+          it.el.style.transform = "";
+          it.el.style.willChange = "";
+        }
         return;
+      }
+      for (const it of items) {
+        const rot = it.tilt + p.angle * it.dir;
+        it.el.style.transform = `translate3d(0, ${it.drop}px, 0) rotate(${rot.toFixed(2)}deg)`;
       }
       p.raf = requestAnimationFrame(step);
     };
@@ -333,14 +355,39 @@ function LibraryBranch({
   };
 
   useEffect(() => {
+    const list = cardsRef.current;
+    let io: IntersectionObserver | null = null;
+    if (list && typeof IntersectionObserver !== "undefined") {
+      io = new IntersectionObserver(
+        (entries) => {
+          inView.current = entries.some((e) => e.isIntersecting);
+          if (!inView.current && pend.current.raf) {
+            cancelAnimationFrame(pend.current.raf);
+            pend.current.raf = 0;
+            pend.current.angle = 0;
+            pend.current.vel = 0;
+            for (const node of Array.from(list.children)) {
+              const el = node as HTMLElement;
+              el.style.transform = "";
+              el.style.willChange = "";
+            }
+          }
+        },
+        { rootMargin: "120px" },
+      );
+      io.observe(list);
+    }
+
     let lastY = window.scrollY;
     const onWinScroll = () => {
       const dy = window.scrollY - lastY;
       lastY = window.scrollY;
+      if (!inView.current) return;
       if (Math.abs(dy) >= 0.5) kickPendulum(Math.max(-3.6, Math.min(3.6, dy * 0.04)));
     };
     window.addEventListener("scroll", onWinScroll, { passive: true });
     return () => {
+      io?.disconnect();
       window.removeEventListener("scroll", onWinScroll);
       if (pend.current.raf) cancelAnimationFrame(pend.current.raf);
     };

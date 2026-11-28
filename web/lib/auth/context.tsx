@@ -32,6 +32,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [verifyReason, setVerifyReason] = useState<VerifyReason | null>(null);
   const [cooldownSec, setCooldownSec] = useState(0);
   const autoTriggeredForUid = useRef<string | null>(null);
+  const prefsSeq = useRef(0);
 
   useEffect(() => {
     let off = () => {};
@@ -155,10 +156,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const updatePrefs = useCallback(
     async (prefs: UserPrefs) => {
       if (!user) throw new Error("not signed in");
+      const seq = ++prefsSeq.current;
       // Optimistically apply immediately so UI & 3D birds update without waiting for round-trip.
       setUser((prev) => (prev ? { ...prev, ...prefs } : prev));
       const u = await backend.updatePrefs(user.uid, prefs);
-      setUser(u);
+      if (prefsSeq.current === seq) setUser(u);
       return u;
     },
     [user],

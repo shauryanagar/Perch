@@ -187,7 +187,7 @@ export function Bird({
         </span>
       )}
       {chirps.map((k) => (
-        <span key={k} className={`bird-chirp ${facing < 0 ? "is-left" : ""}`} style={{ left: `${50 + facing * 16}%` }} aria-hidden>
+        <span key={k} className={`bird-chirp ${facing < 0 ? "is-left" : ""}`} style={{ left: `${50 + facing * 16}%`, ["--chirp-rot" as string]: `${facing < 0 ? 4 : -4}deg` }} aria-hidden>
           {/* Two little sound marks by the beak, one per chirp. Drawn by hand, like the rest. */}
           <svg className="chirp-marks" viewBox="0 0 30 30" width="26" height="26">
             <path d="M6 9.5 C9.8 7.2 13.1 6.4 16.6 6.9" />

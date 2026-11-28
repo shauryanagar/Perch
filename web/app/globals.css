@@ -79,6 +79,7 @@ button {
   font-weight: 800;
   font-size: 15px;
   transition: transform 160ms ease;
+  touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -177,6 +178,7 @@ button {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
+  touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -328,10 +330,10 @@ button {
 }
 
 @keyframes say {
-  0% { opacity: 0; transform: translate(-50%, 4px) rotate(-3deg); }
-  15% { opacity: 0.85; transform: translate(-50%, 0) rotate(-3deg); }
-  70% { opacity: 0.85; }
-  100% { opacity: 0; transform: translate(-50%, -10px) rotate(-3deg); }
+  0% { opacity: 0; transform: translate3d(-50%, 4px, 0) rotate(-3deg); }
+  15% { opacity: 0.85; transform: translate3d(-50%, 0, 0) rotate(-3deg); }
+  70% { opacity: 0.85; transform: translate3d(-50%, 0, 0) rotate(-3deg); }
+  100% { opacity: 0; transform: translate3d(-50%, -10px, 0) rotate(-3deg); }
 }
 
 .bird-zz {
@@ -352,9 +354,9 @@ button {
 .bird-zz span:nth-child(3) { animation-delay: 3s; font-size: 9px; }
 
 @keyframes zz {
-  0% { opacity: 0; transform: translate(0, 0); }
+  0% { opacity: 0; transform: translate3d(0, 0, 0); }
   20% { opacity: 0.7; }
-  100% { opacity: 0; transform: translate(10px, -26px); }
+  100% { opacity: 0; transform: translate3d(10px, -26px, 0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -763,6 +765,11 @@ button {
   will-change: transform;
 }
 
+.onb-flyer .bird-canvas,
+.onb4-bird-anchor .bird-canvas {
+  transition: none;
+}
+
 .onb-flyer.is-shown {
   visibility: visible;
 }
@@ -773,6 +780,7 @@ button {
   top: 0;
   pointer-events: none;
   z-index: 1;
+  contain: layout style paint;
 }
 
 .onb-trail circle {
@@ -1276,6 +1284,7 @@ body.no-scroll {
   color: var(--ink);
   white-space: nowrap;
   -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 .chip.is-on {
@@ -2722,6 +2731,7 @@ body.no-scroll {
   text-align: left;
   cursor: pointer;
   transition: transform 160ms ease;
+  touch-action: manipulation;
 }
 
 .hung-card:hover {
@@ -2864,7 +2874,6 @@ body.no-scroll {
   overflow: hidden;
   background: var(--paper);
   border-radius: 28px;
-  transition: width 310ms cubic-bezier(0.18, 1.16, 0.32, 1), height 310ms cubic-bezier(0.18, 1.16, 0.32, 1);
 }
 
 .reader.is-big {
@@ -3117,10 +3126,18 @@ body.no-scroll {
 
 .deck-progress span {
   display: block;
+  width: 100%;
   height: 100%;
   border-radius: 3px;
   background: var(--ink);
-  transition: width 220ms ease;
+  transform-origin: 0 50%;
+  transition: transform 220ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deck-progress span {
+    transition: none;
+  }
 }
 
 .deck-card {
@@ -3138,6 +3155,7 @@ body.no-scroll {
   font-size: 22px;
   line-height: 1.45;
   overflow-wrap: anywhere;
+  touch-action: manipulation;
 }
 
 .deck-card:not(.is-flipped) {
@@ -3361,10 +3379,10 @@ body.no-scroll {
 }
 
 @keyframes aside-pop {
-  0% { opacity: 0; transform: translate(-50%, 6px); }
-  12% { opacity: 1; transform: translate(-50%, 0); }
+  0% { opacity: 0; transform: translate3d(-50%, 6px, 0); }
+  12% { opacity: 1; transform: translate3d(-50%, 0, 0); }
   80% { opacity: 1; }
-  100% { opacity: 0; transform: translate(-50%, -6px); }
+  100% { opacity: 0; transform: translate3d(-50%, -6px, 0); }
 }
 
 @media (max-width: 699px) {
@@ -4116,12 +4134,13 @@ body.no-scroll {
   position: absolute;
   top: 0;
   left: 68%;
+  will-change: transform;
   animation: hover-bob 1.4s ease-in-out infinite alternate;
 }
 
 @keyframes hover-bob {
-  from { transform: translateY(0); }
-  to { transform: translateY(-10px); }
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, -10px, 0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -4916,20 +4935,20 @@ body.no-scroll {
   position: absolute;
   bottom: calc(var(--bird-u) * 0.62);
   left: 0;
-  transform: translateX(-50%) rotate(-4deg);
+  transform: translate3d(-50%, 0, 0) rotate(var(--chirp-rot, -4deg));
   font-size: 15px;
   white-space: nowrap;
   animation: chirp-fade 1.8s ease-out forwards;
 }
 
 .bird-chirp.is-left .chirp-words {
-  transform: translateX(-50%) rotate(4deg);
+  transform: translate3d(-50%, 0, 0) rotate(var(--chirp-rot, 4deg));
 }
 
 .chirp-words span {
   display: inline-block;
   opacity: 0;
-  transform: translateY(6px) scale(0.6);
+  transform: translate3d(0, 6px, 0) scale(0.6);
   animation: chirp-pop 0.5s cubic-bezier(0.3, 1.8, 0.5, 1) forwards;
 }
 
@@ -4939,14 +4958,14 @@ body.no-scroll {
 
 /* Springy: overshoots, settles. Each word lands on its own beak flick. */
 @keyframes chirp-pop {
-  0% { opacity: 0; transform: translateY(6px) scale(0.6); }
+  0% { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.6); }
   60% { opacity: 0.9; }
-  100% { opacity: 0.9; transform: translateY(0) scale(1); }
+  100% { opacity: 0.9; transform: translate3d(0, 0, 0) scale(1); }
 }
 
 @keyframes chirp-fade {
-  0%, 65% { opacity: 1; margin-bottom: 0; }
-  100% { opacity: 0; margin-bottom: 10px; }
+  0%, 65% { opacity: 1; transform: translate3d(-50%, 0, 0) rotate(var(--chirp-rot, -4deg)); }
+  100% { opacity: 0; transform: translate3d(-50%, -10px, 0) rotate(var(--chirp-rot, -4deg)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -5093,8 +5112,8 @@ body.no-scroll {
 }
 
 @keyframes podium-land {
-  0% { opacity: 0; transform: translateY(-18px); }
-  100% { opacity: 1; transform: translateY(0); }
+  0% { opacity: 0; transform: translate3d(0, -18px, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
 .podium-stack {
@@ -5374,7 +5393,9 @@ body.no-scroll {
   background: transparent;
   text-align: left;
   cursor: pointer;
+  contain: layout style;
   transition: transform 160ms ease;
+  touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -5578,6 +5599,7 @@ body.no-scroll {
   font-size: 19px;
   color: var(--ink-soft);
   transition: transform 140ms ease;
+  touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -5801,6 +5823,7 @@ body.no-scroll {
   font-size: 21px;
   color: var(--ink-soft);
   transition: transform 140ms ease;
+  touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -6066,6 +6089,7 @@ body.no-scroll {
   justify-content: center;
   gap: 4px;
   transition: transform 140ms ease;
+  touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -6386,7 +6410,6 @@ body.no-scroll {
 .onb4-sky {
   position: relative;
   width: 100%;
-  will-change: transform;
   transition: transform 760ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -6483,7 +6506,6 @@ body.no-scroll {
   pointer-events: none;
   opacity: 0;
   will-change: transform;
-  transition: opacity 220ms ease;
 }
 
 .onb4-bird-anchor.is-shown {
@@ -6557,11 +6579,11 @@ body.no-scroll {
 @keyframes onb4-seat-in {
   from {
     opacity: 0;
-    transform: translateX(-50%) scale(0.9);
+    transform: translate3d(-50%, 0, 0) scale(0.9);
   }
   to {
     opacity: 1;
-    transform: translateX(-50%) scale(1);
+    transform: translate3d(-50%, 0, 0) scale(1);
   }
 }
 
@@ -6671,11 +6693,11 @@ body.no-scroll {
 @keyframes onb4-fade {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translate3d(0, 4px, 0);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 

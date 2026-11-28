@@ -37,12 +37,12 @@ export async function hangUpFile(
 
   const id = newId("file");
   let body: Blob = f;
-  let name = f.name.replace(/\.[a-z0-9]+$/i, "");
+  let name = f.name.replace(/\.[a-z0-9]+$/i, "").replace(/[\u0000-\u001f\u007f]/g, "").trim() || "Untitled";
   if (kind === "deck") {
     try {
       const { packApkg, readDeck } = await import("@/lib/deck/pack");
       body = await packApkg(f);
-      name = (await readDeck(body))?.name || name;
+      name = (await readDeck(body))?.name?.replace(/[\u0000-\u001f\u007f]/g, "").trim() || name;
     } catch (e) {
       return {
         ok: false,

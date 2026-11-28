@@ -12,6 +12,10 @@ const lanHosts = Object.values(os.networkInterfaces())
   .map((n) => n.address);
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  compress: true,
+  reactStrictMode: true,
+  images: { unoptimized: true },
   allowedDevOrigins: [...lanHosts, "*.local"],
   // sql.js (reading Anki decks, lib/deck/apkg.ts) has a Node path that asks for fs; the browser never takes it.
   turbopack: {

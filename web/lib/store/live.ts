@@ -228,17 +228,18 @@ export function channelFor(name: string): Channel | null {
   const sweeper = setInterval(() => sweep(5000), 2500);
 
   const off = onChildAdded(
-    base,
+    query(base, orderByChild("t"), limitToLast(60)),
     (snap) => {
-      const m = snap.val() as { f: string; t: number; d: string } | null;
-      if (!m || m.f === CLIENT) return;
+      const m = snap.val() as { f?: unknown; t?: unknown; d?: unknown } | null;
+      if (!m || typeof m.f !== "string" || typeof m.t !== "number" || typeof m.d !== "string" || m.f === CLIENT) return;
       if (m.t < since) {
         // Left behind by a tab that closed mid-stroke.
         if (m.t < since - 60_000) set(snap.ref, null).catch(noop);
         return;
       }
       try {
-        chan.onmessage?.({ data: JSON.parse(m.d) });
+        const parsed = JSON.parse(m.d);
+        if (parsed && typeof parsed === "object") chan.onmessage?.({ data: parsed });
       } catch {
         /* not ours to read */
       }

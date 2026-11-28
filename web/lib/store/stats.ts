@@ -471,6 +471,7 @@ export function useStudyStats(
       }
     }
 
+    const tsNow = Date.now();
     for (const sp of allSpaces) {
       const totalMs = totalsBySpace[sp.id]?.[uid] ?? 0;
       const sessMs = sessionMsBySpace[sp.id] ?? 0;
@@ -482,7 +483,7 @@ export function useStudyStats(
       if (deltaMs >= 60_000) {
         hasWrites = true;
         const deltaMin = Math.round(deltaMs / 60_000);
-        const anchorTs = Math.min(now, lastEndBySpace[sp.id] || sp.finishedAt || sp.dueAt || sp.createdAt || now);
+        const anchorTs = Math.min(tsNow, lastEndBySpace[sp.id] || sp.finishedAt || sp.dueAt || sp.createdAt || tsNow);
         const anchorDay = isoDay(new Date(anchorTs));
         const anchorHour = new Date(anchorTs).getHours();
         const bfId = `bf-${sp.id}`;
@@ -504,11 +505,11 @@ export function useStudyStats(
       const sig = `${uid}:${Object.keys(updates).length}`;
       if (backfilledRef.current !== sig) {
         backfilledRef.current = sig;
-        updates[`studyStats/${uid}/meta/backfilledAt`] = now;
+        updates[`studyStats/${uid}/meta/backfilledAt`] = tsNow;
         update(ref(fbDb()), updates).catch(() => {});
       }
     }
-  }, [uid, loaded, doc.sessions, doc.meta?.backfilledSpaceMs, allSpaces, sessions, totalsBySpace, presenceOf, now]);
+  }, [uid, loaded, doc.sessions, doc.meta?.backfilledSpaceMs, allSpaces, sessions, totalsBySpace, presenceOf]);
 
   // Pure read-time merge so stats are complete on first render (even before writes settle).
   return useMemo(() => {
@@ -708,17 +709,20 @@ export function useStudyStats(
         arr.push(s);
       }
       for (const list of bySpace.values()) {
-        const mine = list.filter((s) => s.uid === uid);
-        const others = list.filter((s) => s.uid !== uid);
-        for (const a of mine) {
-          for (const b of others) {
-            const ov = Math.min(a.end, b.end) - Math.max(a.start, b.start);
-            if (ov >= 5 * 60_000) {
-              friend5m = true;
-              break;
-            }
+        const mine = list.filter((s) => s.uid === uid && s.end > s.start).sort((a, b) => a.start - b.start);
+        const others = list.filter((s) => s.uid !== uid && s.end > s.start).sort((a, b) => a.start - b.start);
+        let i = 0;
+        let j = 0;
+        while (i < mine.length && j < others.length) {
+          const a = mine[i];
+          const b = others[j];
+          const ov = Math.min(a.end, b.end) - Math.max(a.start, b.start);
+          if (ov >= 5 * 60_000) {
+            friend5m = true;
+            break;
           }
-          if (friend5m) break;
+          if (a.end < b.end) i++;
+          else j++;
         }
         if (friend5m) break;
       }

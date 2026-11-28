@@ -152,20 +152,24 @@ function PodiumSlot({ spaceId, slot }: { spaceId: string; slot: Slot }) {
 
   useEffect(() => {
     landed.current = false;
+    let emoteTimer: ReturnType<typeof setTimeout> | null = null;
     const t = setTimeout(() => {
       landed.current = true;
       // Only 1st place runs the full landing shake + chirp so three birds don't all chirp at once.
       if (slot.rank === 1) {
         birdRef.current?.land();
         if (slot.emote && slot.emote !== "chirp") {
-          setTimeout(() => birdRef.current?.playEmote(slot.emote!), 1600);
+          emoteTimer = setTimeout(() => birdRef.current?.playEmote(slot.emote!), 1600);
         }
       } else {
         birdRef.current?.pat(0, 10);
       }
     }, slot.delayMs + 180);
-    return () => clearTimeout(t);
-  }, [slot.delayMs, slot.uid, slot.rank]);
+    return () => {
+      clearTimeout(t);
+      if (emoteTimer) clearTimeout(emoteTimer);
+    };
+  }, [slot.delayMs, slot.uid, slot.rank, slot.emote]);
 
   return (
     <div className={`podium-slot podium-rank-${slot.rank}`} style={{ "--delay": `${slot.delayMs}ms` } as React.CSSProperties}>

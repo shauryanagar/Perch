@@ -28,7 +28,7 @@ const fileName = (title: string, ext: string) => `${title.replace(/[\\/:*?"<>|]+
  * Chromebooks, with real selectable text.
  */
 export function printDoc(title: string, items: TextItem[]) {
-  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   // Bring the app's own fonts along (next/font serves them from this origin).
   let faces = "";
   for (const sheet of Array.from(document.styleSheets)) {
@@ -37,11 +37,11 @@ export function printDoc(title: string, items: TextItem[]) {
       for (const r of Array.from(sheet.cssRules)) {
         if (!(r instanceof CSSFontFaceRule)) continue;
         // Font URLs are relative to the stylesheet, not to the print page.
-        faces += r.cssText.replace(/url\(["']?([^"')]+)["']?\)/g, (_, u) => `url("${new URL(u, base).href}")`) + "\n";
+        faces += r.cssText.replace(/url\(["']?([^"')]+)["']?\)/g, (_, u) => `url("${new URL(u, base).href}")`).replace(/<\/style/gi, "") + "\n";
       }
     } catch {}
   }
-  const body = getComputedStyle(document.documentElement).getPropertyValue("--font-body").trim();
+  const body = getComputedStyle(document.documentElement).getPropertyValue("--font-body").trim().replace(/<\/style/gi, "");
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
 ${faces}
 @page { margin: 22mm 20mm; }

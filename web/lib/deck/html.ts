@@ -20,21 +20,30 @@ const ATTRS: Record<string, string[]> = {
   th: ["colspan", "rowspan"],
   ol: ["start"],
 };
+const DATA_IMAGE = /^data:image\/(?:png|jpeg|gif|webp|avif|bmp|svg\+xml);base64,[A-Za-z0-9+/=]+$/i;
+const MAX_HTML_LEN = 120_000;
+const MAX_DEPTH = 48;
+const MAX_NODES = 3000;
 
 /**
  * `media` swaps <img src="name.png"> for the packed picture; without it, the
  * file name is kept (for packing later). Pictures that aren't there are dropped.
  */
 export function cleanHtml(html: string, media?: Record<string, string>): string {
-  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
+  if (typeof html !== "string") return "";
+  const capped = html.length > MAX_HTML_LEN ? html.slice(0, MAX_HTML_LEN) : html;
+  const doc = new DOMParser().parseFromString(`<body>${capped}</body>`, "text/html");
   const out = document.createElement("div");
-  copy(doc.body, out, media);
+  copy(doc.body, out, media, 0, { count: 0 });
   return out.innerHTML;
 }
 
-function copy(from: Node, to: HTMLElement, media?: Record<string, string>) {
+function copy(from: Node, to: HTMLElement, media: Record<string, string> | undefined, depth: number, budget: { count: number }) {
+  if (depth > MAX_DEPTH || budget.count >= MAX_NODES) return;
   for (const n of Array.from(from.childNodes)) {
+    if (budget.count >= MAX_NODES) return;
     if (n.nodeType === Node.TEXT_NODE) {
+      budget.count++;
       to.appendChild(document.createTextNode(n.textContent ?? ""));
       continue;
     }
@@ -44,18 +53,20 @@ function copy(from: Node, to: HTMLElement, media?: Record<string, string>) {
     if (DROP.has(tag)) continue;
     if (!KEEP.has(tag)) {
       // Unknown wrapper (a link, a custom tag): keep what's inside.
-      copy(el, to, media);
+      copy(el, to, media, depth + 1, budget);
       continue;
     }
+    budget.count++;
     if (tag === "img") {
-      const src = el.getAttribute("src") ?? "";
+      const src = (el.getAttribute("src") ?? "").trim();
       const img = document.createElement("img");
       if (media) {
+        if (!Object.hasOwn(media, src)) continue;
         const url = media[src];
-        if (!url || !url.startsWith("data:image/")) continue;
+        if (typeof url !== "string" || !DATA_IMAGE.test(url)) continue;
         img.src = url;
       } else {
-        if (/^[a-z]+:/i.test(src)) continue; // only files from the deck itself
+        if (!src || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(src)) continue; // only files from the deck itself
         img.setAttribute("src", src);
       }
       img.alt = "";
@@ -68,7 +79,7 @@ function copy(from: Node, to: HTMLElement, media?: Record<string, string>) {
       if (v && /^\d{1,3}$/.test(v)) keep.setAttribute(a, v);
     }
     if (tag === "span" && el.classList.contains("cloze")) keep.className = "cloze";
-    copy(el, keep, media);
+    copy(el, keep, media, depth + 1, budget);
     to.appendChild(keep);
   }
 }
