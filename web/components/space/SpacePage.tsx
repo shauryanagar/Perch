@@ -32,10 +32,13 @@ import type { EmoteId } from "@/lib/bird3d/params";
 import { channelFor, type Channel } from "@/lib/store/live";
 import { useChat, useChatRead, useChatReady } from "@/lib/store/chat";
 import { useVoice } from "@/lib/voice/useVoice";
+import { markUnlockSeenNow, UNLOCK_BEATS } from "@/lib/store/stats";
 import { MAX_BIRDS, type HungFile, type Sitting } from "@/lib/store/types";
 import { sittersOf } from "@/lib/store/views";
 import { useWide } from "@/lib/useWide";
 import { AppShell } from "@/components/AppShell";
+import { UnlockPopup } from "@/components/UnlockModal";
+import { Wobble } from "@/components/Wobble";
 import { Chat } from "./Chat";
 import { Confetti } from "./Confetti";
 import { Talk } from "./Talk";
@@ -50,6 +53,8 @@ import { Reader } from "./Reader";
 import { SessionOver } from "./SessionOver";
 import { SpaceList } from "./SpaceList";
 import { Whiteboard } from "./Whiteboard";
+
+const FIRST_PERCH_BEAT = UNLOCK_BEATS.find((b) => b.id === "first_perch")!;
 
 /**
  * One space (one deadline). Two moods:
@@ -85,6 +90,9 @@ export function SpacePage({ id }: { id: string }) {
   const [bigDoc, setBigDoc] = useState(false);
   const [reading, setReading] = useState<HungFile | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+  const [justPlanted, setJustPlanted] = useState(false);
+  const [showInvitePrompt, setShowInvitePrompt] = useState(false);
+  const [squeePopupOpen, setSqueePopupOpen] = useState(false);
   const [remoteEmotes, setRemoteEmotes] = useState<Record<string, { emote: EmoteId; key: number }>>({});
   const emoteChanRef = useRef<Channel | null>(null);
 
@@ -102,15 +110,50 @@ export function SpacePage({ id }: { id: string }) {
     reapStale([space.id]);
   }, [space, finished, me, presence, now]);
 
-  // Arrived from "Perch with them": sit straight down (only while the branch is active).
+  // Persist Beat 4 share prompt for this first branch across /stats visits until Bring someone is clicked.
+  useEffect(() => {
+    if (!me || typeof window === "undefined") return;
+    try {
+      const savedId = window.localStorage.getItem(`perch:welcomeInviteSpace:${me}`);
+      if (savedId === id) setShowInvitePrompt(true);
+    } catch {
+      /* ignore */
+    }
+  }, [me, id]);
+
+  // Arrived from "Perch with them" or first-branch welcome: sit straight down.
   const sat = useRef(false);
   useEffect(() => {
-    if (!sat.current && space && !finished && me && params.get("sit") === "1" && space.members.includes(me)) {
+    const isWelcome = params.get("welcome") === "1";
+    const isSit = params.get("sit") === "1";
+    if (!sat.current && space && !finished && me && (isSit || isWelcome) && space.members.includes(me)) {
       sat.current = true;
       sit(space.id, me);
+      if (isWelcome) {
+        markUnlockSeenNow(me, ["first_perch"]);
+        try {
+          window.localStorage.setItem(`perch:welcomeInviteSpace:${me}`, space.id);
+        } catch {
+          /* ignore */
+        }
+        setJustPlanted(true);
+        setShowInvitePrompt(true);
+        setSqueePopupOpen(true);
+      }
       router.replace(`/space/${space.id}`);
     }
   }, [space, finished, me, params, router]);
+
+  useEffect(() => {
+    if (!justPlanted || squeePopupOpen || !me) return;
+    const tEmote = setTimeout(() => {
+      setRemoteEmotes((prev) => ({
+        ...prev,
+        [me]: { emote: "squee", key: performance.now() },
+      }));
+    }, 240);
+    return () => clearTimeout(tEmote);
+  }, [justPlanted, squeePopupOpen, me]);
 
   // Not a member? The friend's-link page is where you join.
   useEffect(() => {
@@ -172,7 +215,20 @@ export function SpacePage({ id }: { id: string }) {
     setChatOpen(false);
   }, [space, me, presence]);
 
-  const invite = useCallback(() => space && router.push(`/space/${space.id}/invite`), [space, router]);
+  const invite = useCallback(() => {
+    if (!space) return;
+    if (showInvitePrompt && me) {
+      setShowInvitePrompt(false);
+      try {
+        if (window.localStorage.getItem(`perch:welcomeInviteSpace:${me}`) === space.id) {
+          window.localStorage.removeItem(`perch:welcomeInviteSpace:${me}`);
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    router.push(`/space/${space.id}/invite`);
+  }, [space, router, showInvitePrompt, me]);
 
   // Escape closes the big board; no page scroll behind it.
   useEffect(() => {
@@ -423,6 +479,7 @@ export function SpacePage({ id }: { id: string }) {
     return (
       <AppShell
         bottomBar={false}
+        suppressUnlocks={squeePopupOpen}
         className="shell-sitting"
         side={side}
         sideFoot={
@@ -449,7 +506,7 @@ export function SpacePage({ id }: { id: string }) {
           <header className="sit-head">
             <div className="sit-clock">
               <p className="sit-meta">
-                {space.course} {shortTask(space.task)}, {dueLabel(space.due)}
+                {space.course ? `${space.course} ${shortTask(space.task)}` : shortTask(space.task)}, {dueLabel(space.due)}
               </p>
               <p className="sit-timer" aria-label={`You've been here ${duration(now - (presence[me].since ?? now))}`}>
                 {clock(now - (presence[me].since ?? now))}
@@ -457,17 +514,40 @@ export function SpacePage({ id }: { id: string }) {
             </div>
             {!wide && talk}
           </header>
-          <Perchers
-            seedKey={`space:${space.id}`}
-            className="sit-branch"
-            birds={birds}
-            remoteEmotes={remoteEmotes}
-            onPatBird={(uid) => fireBranchEmote(uid)}
-            seats={Math.min(room, 1)}
-            onSeat={invite}
-            wide={{ start: 0.42, step: 0.11 }}
-            narrow={{ start: 0.16, step: 0.3 }}
-          />
+          <div className="sit-branch-wrap">
+            <Perchers
+              seedKey={`space:${space.id}`}
+              className="sit-branch"
+              birds={birds}
+              remoteEmotes={remoteEmotes}
+              onPatBird={(uid) => fireBranchEmote(uid)}
+              seats={Math.min(room, 1)}
+              onSeat={invite}
+              wide={{ start: 0.42, step: 0.11 }}
+              narrow={{ start: 0.16, step: 0.3 }}
+            />
+            {showInvitePrompt && space.members.length === 1 && (
+              <div className="sit-welcome-status">
+                <Wobble
+                  seedKey={`welcome-note:${space.id}`}
+                  fill="rgba(255, 255, 255, 0.72)"
+                  stroke="var(--ink-soft)"
+                  strokeWidth={1.5}
+                  radius={18}
+                  tilt={0}
+                  estWidth={560}
+                />
+                <div className="sit-welcome-status-in">
+                  <p className="sit-welcome-copy">
+                    Send a friend this link if you want quiet company, a study session that&apos;s not boring, or an elaborate excuse to get their notes.
+                  </p>
+                  <PillButton seedKey={`welcome-bring:${space.id}`} tone="outline" estWidth={148} className="sit-welcome-bring" onClick={invite}>
+                    Bring someone
+                  </PillButton>
+                </div>
+              </div>
+            )}
+          </div>
           <div className="sheet sit-sheet">
             <Whiteboard
               spaceId={space.id}
@@ -534,6 +614,23 @@ export function SpacePage({ id }: { id: string }) {
             />
             <div className="chat-sheet-body">{chat}</div>
           </div>
+        )}
+        {squeePopupOpen && (
+          <UnlockPopup
+            user={{
+              uid: me,
+              name: user.name,
+              color: user.color,
+              hat: user.hat,
+              lower: user.lower,
+              emote: user.emote,
+            }}
+            beats={[FIRST_PERCH_BEAT]}
+            ctaLabel="View it in stats"
+            laterLabel="next"
+            welcomeFirst
+            onClose={() => setSqueePopupOpen(false)}
+          />
         )}
       </AppShell>
     );

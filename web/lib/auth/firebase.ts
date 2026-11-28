@@ -18,6 +18,29 @@ import { AuthError, type AuthBackend, type User, type UserPrefs } from "./types"
 /** Database keys can't contain dots. (The rules make the same swap; keep them in step.) */
 const emailKey = (email: string) => email.toLowerCase().replace(/\./g, ",");
 
+const ONB_KEY = (uid: string) => `perch:onboardingCompleted:${uid}`;
+
+function readLocalOnboarding(uid: string): boolean | undefined {
+  if (typeof window === "undefined") return undefined;
+  try {
+    const raw = window.localStorage.getItem(ONB_KEY(uid));
+    if (raw === "true") return true;
+    if (raw === "false") return false;
+  } catch {
+    /* ignore */
+  }
+  return undefined;
+}
+
+function writeLocalOnboarding(uid: string, done: boolean) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(ONB_KEY(uid), done ? "true" : "false");
+  } catch {
+    /* ignore */
+  }
+}
+
 async function profile(u: FbUser): Promise<User> {
   const snap = await get(ref(fbDb(), `users/${u.uid}`));
   const v = (snap.val() ?? {}) as {
@@ -27,8 +50,11 @@ async function profile(u: FbUser): Promise<User> {
     lower?: LowerId;
     emote?: EmoteId;
     dailyGoalMinutes?: number;
+    onboardingCompleted?: boolean;
     createdAt?: number;
   };
+  const localOnb = readLocalOnboarding(u.uid);
+  const onboardingCompleted = v.onboardingCompleted ?? localOnb;
   return {
     uid: u.uid,
     email: u.email ?? "",
@@ -38,6 +64,7 @@ async function profile(u: FbUser): Promise<User> {
     lower: v.lower,
     emote: v.emote,
     dailyGoalMinutes: v.dailyGoalMinutes,
+    onboardingCompleted,
     createdAt: v.createdAt ?? Date.now(),
   };
 }
@@ -81,9 +108,11 @@ export const firebaseBackend: AuthBackend = {
       const { user } = await createUserWithEmailAndPassword(fbAuth(), email, password);
       const createdAt = Date.now();
       await set(ref(fbDb(), `users/${user.uid}`), { createdAt });
+      writeLocalOnboarding(user.uid, false);
+      update(ref(fbDb(), `users/${user.uid}`), { onboardingCompleted: false }).catch(() => {});
       await set(ref(fbDb(), `emails/${emailKey(email)}`), true).catch(() => {});
       await rememberSignIn();
-      return { uid: user.uid, email, createdAt };
+      return { uid: user.uid, email, onboardingCompleted: false, createdAt };
     } catch (err) {
       fail(err);
     }
@@ -119,7 +148,23 @@ export const firebaseBackend: AuthBackend = {
     if (prefs.lower !== undefined) patch.lower = prefs.lower;
     if (prefs.emote !== undefined) patch.emote = prefs.emote;
     if (prefs.dailyGoalMinutes !== undefined) patch.dailyGoalMinutes = prefs.dailyGoalMinutes;
-    if (Object.keys(patch).length) await update(ref(fbDb(), `users/${uid}`), patch);
+    if (prefs.onboardingCompleted !== undefined) {
+      writeLocalOnboarding(uid, prefs.onboardingCompleted);
+      patch.onboardingCompleted = prefs.onboardingCompleted;
+    }
+    if (Object.keys(patch).length) {
+      try {
+        await update(ref(fbDb(), `users/${uid}`), patch);
+      } catch (err) {
+        // If remote database rules haven't been deployed for onboardingCompleted yet, persist the rest and keep local fallback.
+        if (prefs.onboardingCompleted !== undefined && Object.keys(patch).length > 1) {
+          const { onboardingCompleted: _, ...rest } = patch;
+          await update(ref(fbDb(), `users/${uid}`), rest);
+        } else if (prefs.onboardingCompleted === undefined) {
+          throw err;
+        }
+      }
+    }
     return profile(u);
   },
 

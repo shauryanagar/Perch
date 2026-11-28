@@ -331,6 +331,24 @@ function dayLabels(iso: string) {
   };
 }
 
+export function markUnlockSeenNow(uid: string, ids: UnlockRuleId[]) {
+  if (!uid || !ids.length || typeof window === "undefined") return;
+  try {
+    const raw = window.localStorage.getItem(`perch:seenUnlocks:${uid}`);
+    const cur = raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+    for (const id of ids) cur[id] = true;
+    window.localStorage.setItem(`perch:seenUnlocks:${uid}`, JSON.stringify(cur));
+  } catch {
+    /* ignore */
+  }
+  const authUid = fbAuth().currentUser?.uid;
+  if (authUid === uid) {
+    const patch: Record<string, boolean> = {};
+    for (const id of ids) patch[`studyStats/${uid}/meta/seenUnlocks/${id}`] = true;
+    update(ref(fbDb()), patch).catch(() => {});
+  }
+}
+
 const EMPTY_DOC: StudyStatsDoc = {};
 
 function overlapsAfterMidnight(startMs: number, endMs: number): boolean {

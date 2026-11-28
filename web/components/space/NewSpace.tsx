@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth/context";
 import { hasProfile } from "@/lib/auth/types";
-import { dueChoices, fromIso, isoDay } from "@/lib/dates";
 import { createSpace, incrementTask, spaceTitle, usePeople, useSpace } from "@/lib/store/spaces";
 import { BackButton } from "@/components/BackButton";
 import { Bird } from "@/components/Bird";
 import { Chip } from "@/components/Chip";
+import { DuePicker } from "./DuePicker";
 import { PillButton } from "@/components/PillButton";
 import { SkyBranch } from "@/components/SkyBranch";
 import { TextField } from "@/components/TextField";
@@ -28,9 +28,7 @@ export function NewSpace() {
   const [picked, setPicked] = useState<string | null>(null);
   const [invited, setInvited] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const dateRef = useRef<HTMLInputElement>(null);
   const prefilled = useRef<string | null>(null);
-  const choices = useMemo(() => dueChoices(), []);
 
   useEffect(() => {
     if (ready && !hasProfile(user)) router.replace("/");
@@ -68,10 +66,6 @@ export function NewSpace() {
     );
     router.replace(fromId ? `/space/${s.id}` : `/space/${s.id}/invite?new=1`);
   };
-
-  const pickedLabel = picked
-    ? fromIso(picked).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })
-    : "Pick a day";
 
   const previewBirds = [user.uid, ...invited].slice(0, 6);
 
@@ -129,63 +123,15 @@ export function NewSpace() {
         <p id="due-label" className="hand onb-label newsp-due-label">
           when&apos;s it due?
         </p>
-        <div className="newsp-chips" role="radiogroup" aria-labelledby="due-label">
-          {choices.map((c) => (
-            <Chip
-              key={c.iso}
-              seedKey={`due:${c.label}`}
-              on={due === c.iso && !picked}
-              role="radio"
-              aria-checked={due === c.iso && !picked}
-              onClick={() => {
-                setDue(c.iso);
-                setPicked(null);
-                setError(null);
-              }}
-            >
-              {c.label}
-            </Chip>
-          ))}
-          <span className="newsp-pick">
-            <Chip seedKey="due:pick" on={!!picked} tabIndex={-1} aria-hidden>
-              {pickedLabel}
-            </Chip>
-            <input
-              ref={dateRef}
-              type="date"
-              className="newsp-date"
-              value={picked ?? ""}
-              min={isoDay(new Date())}
-              aria-label={picked ? `Due date: ${pickedLabel}` : "Pick a day"}
-              onClick={(e) => {
-                // Direct tap opens native iOS/mobile pickers; desktop non-webkit browsers also benefit from showPicker().
-                if (!window.matchMedia("(pointer: coarse)").matches) {
-                  try {
-                    e.currentTarget.showPicker?.();
-                  } catch {
-                    /* indicator click already opens it */
-                  }
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  try {
-                    e.currentTarget.showPicker?.();
-                  } catch {
-                    e.currentTarget.click();
-                  }
-                }
-              }}
-              onChange={(e) => {
-                if (!e.target.value) return;
-                setPicked(e.target.value);
-                setDue(e.target.value);
-                setError(null);
-              }}
-            />
-          </span>
-        </div>
+        <DuePicker
+          due={due}
+          picked={picked}
+          onSelect={(dueIso, pickedIso) => {
+            setDue(dueIso);
+            setPicked(pickedIso);
+            setError(null);
+          }}
+        />
 
         {others.length > 0 && (
           <div className="newsp-who">

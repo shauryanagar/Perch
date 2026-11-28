@@ -18,6 +18,7 @@ export function AppShell({
   side,
   sideFoot,
   bottomBar = true,
+  suppressUnlocks = false,
   className = "",
   children,
   after,
@@ -28,6 +29,8 @@ export function AppShell({
   sideFoot?: React.ReactNode;
   /** Tablet/phone tab bar. Space screens don't have one (they have a way back instead). */
   bottomBar?: boolean;
+  /** Temporarily defer UnlockWatcher while onboarding's squee popup is open. */
+  suppressUnlocks?: boolean;
   className?: string;
   children: React.ReactNode;
   /** Anything outside <main> (e.g. a right-hand panel). */
@@ -72,7 +75,7 @@ export function AppShell({
           <Tabs tab={activeTab} onChange={pickTab} where="bottom" />
         </nav>
       )}
-      <UnlockWatcher />
+      {!suppressUnlocks && <UnlockWatcher />}
     </div>
   );
 }

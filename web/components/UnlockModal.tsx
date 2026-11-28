@@ -44,14 +44,24 @@ export function UnlockWatcher() {
   );
 }
 
-function UnlockPopup({
+const CHERRY_PREVIEW = [true, true, false, true, false, false, false] as const;
+
+export function UnlockPopup({
   user,
   beats,
   onClose,
+  ctaLabel,
+  laterLabel,
+  hideLater = false,
+  welcomeFirst = false,
 }: {
   user: { uid: string; name: string; color: string; hat?: HatId; lower?: LowerId; emote?: EmoteId };
   beats: UnlockBeat[];
   onClose: () => void;
+  ctaLabel?: string;
+  laterLabel?: string;
+  hideLater?: boolean;
+  welcomeFirst?: boolean;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -115,9 +125,36 @@ function UnlockPopup({
               </SkyBranch>
             </div>
 
-            <p className="hand unlock-eyebrow">{isRetro ? "from your branches so far" : "unlocked"}</p>
+            <p className="hand unlock-eyebrow">{welcomeFirst ? "unlocked" : isRetro ? "from your branches so far" : "unlocked"}</p>
 
-            {beats.length === 1 ? (
+            {welcomeFirst ? (
+              <>
+                <h2 className="hand unlock-welcome-title">you unlocked squee!!!</h2>
+                <div className="unlock-welcome-cherries" aria-label="Weekly cherry branch preview: 3 of 7 days filled">
+                  <SkyBranch seedKey="unlock:cherries" className="onb4-cherry-branch" />
+                  <div className="st-berry-row onb4-cherry-row">
+                    {CHERRY_PREVIEW.map((met, i) => (
+                      <div key={i} className="st-berry-day onb4-cherry-day">
+                        <div className="st-berry-stem" aria-hidden />
+                        <div className="st-berry-dot">
+                          {met ? (
+                            <>
+                              <Wobble seedKey={`unlock:cherry:${i}`} fill="var(--live)" estWidth={30} />
+                              <span className="st-berry-shine" aria-hidden />
+                            </>
+                          ) : (
+                            <Wobble seedKey={`unlock:cherry:${i}`} stroke="var(--ink-soft)" strokeWidth={1.6} dashed={[3.2, 3.1]} estWidth={30} />
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <p className="unlock-welcome-body">
+                  Even when you&apos;re studying on your own, perch keeps track of the days you show up and lets you hang up your notes. Try hitting three cherries in a week, and you&apos;ll unlock other things like the griddy.
+                </p>
+              </>
+            ) : beats.length === 1 ? (
               <>
                 <h2 className="unlock-title">{beats[0].title}</h2>
                 <p className="unlock-reason">{beats[0].reason}.</p>
@@ -144,11 +181,11 @@ function UnlockPopup({
                   if (!onStats) router.push("/stats");
                 }}
               >
-                {onStats ? "Nice" : "Try it on"}
+                {ctaLabel ?? (onStats ? "Nice" : "Try it on")}
               </PillButton>
-              {!onStats && (
+              {!onStats && !hideLater && (
                 <button type="button" className="unlock-later hand" onClick={onClose}>
-                  later
+                  {laterLabel ?? "later"}
                 </button>
               )}
             </div>

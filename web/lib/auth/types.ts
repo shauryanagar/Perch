@@ -21,6 +21,8 @@ export type User = {
   emote?: EmoteId;
   /** Daily study goal in minutes (default 45). */
   dailyGoalMinutes?: number;
+  /** False for newly signed-up general users until they finish or skip onboarding. */
+  onboardingCompleted?: boolean;
   createdAt: number;
 };
 
@@ -29,10 +31,15 @@ export type UserPrefs = {
   lower?: LowerId;
   emote?: EmoteId;
   dailyGoalMinutes?: number;
+  onboardingCompleted?: boolean;
 };
 
-/** Signed up and named their bird; otherwise onboarding isn't finished. */
+/** Signed up and named their bird; otherwise profile isn't set up. */
 export const hasProfile = (u: User | null): u is User & { name: string; color: string } => !!u?.name && !!u?.color;
+
+/** Finished or bypassed first-time onboarding (legacy profiles without the flag count as done). */
+export const hasCompletedOnboarding = (u: User | null): u is User & { name: string; color: string } =>
+  hasProfile(u) && u.onboardingCompleted !== false;
 
 export type AuthErrorCode = "wrong-password" | "email-taken" | "no-account" | "weak-password";
 

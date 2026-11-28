@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth/context";
-import { AuthError, hasProfile } from "@/lib/auth/types";
+import { AuthError, hasCompletedOnboarding, hasProfile } from "@/lib/auth/types";
 import { TAIL_COLORS } from "@/lib/colors";
 import { dotsAlong, flightEase, flightPath, flightTimeAt, type Pt } from "@/lib/flight";
 import type { BirdHandle } from "@/lib/bird3d/stage";
@@ -15,20 +15,17 @@ import { PillButton } from "@/components/PillButton";
 import { SkyBranch } from "@/components/SkyBranch";
 import { TextField } from "@/components/TextField";
 import { Wobble } from "@/components/Wobble";
+import { GeneralOnboarding } from "./GeneralOnboarding";
 
 /**
  * Sign in / sign up, the bird landing, and naming it: one scene on one branch.
  *
- * The branch never moves between steps; only what's above and below it
- * changes. That's what makes it feel like one place you arrived at rather
- * than a wizard of separate pages.
- *
- *   email ─┬─ password (been here before) ──┬─ profile done → /study
- *          │                                └─ no bird yet ─┐
- *          └─ create (new email) ──────────────────────────→ intro (bird lands) → name → /study
+ * Visitors arriving via a friend link or QR code (?next=/s/... or ?next=/space/...)
+ * take the fast branch-join path directly to their friend's branch.
+ * General users who sign up directly enter the 4-beat onboarding flow.
  */
 
-type Step = "email" | "password" | "create" | "intro" | "name";
+type Step = "email" | "password" | "create" | "intro" | "name" | "beats";
 
 const FLIGHT_MS = 1500;
 const TRAIL_MS = 450; // the dotted path draws in first, then the bird follows it
@@ -49,17 +46,23 @@ const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("
 export function Onboarding() {
   const auth = useAuth();
   const router = useRouter();
-  // Came from a friend's link? Go back there once you're set up. Only same-site paths.
+  // Came from a friend's link or QR code? Go back there once you're set up. Only same-site paths.
   const nextParam = useSearchParams().get("next");
-  const next = nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : "/study";
+  const isInviteFlow = !!(nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//"));
+  const next = isInviteFlow ? nextParam! : "/study";
 
   // Where to start depends on the saved session, so wait for it.
   const [step, setStep] = useState<Step | null>(null);
   useEffect(() => {
     if (!auth.ready || step) return;
-    if (hasProfile(auth.user)) router.replace(next);
-    else setStep(auth.user ? "intro" : "email");
-  }, [auth.ready, auth.user, step, router, next]);
+    if (isInviteFlow) {
+      if (hasProfile(auth.user)) router.replace(next);
+      else setStep(auth.user ? "intro" : "email");
+      return;
+    }
+    if (hasCompletedOnboarding(auth.user)) router.replace(next);
+    else setStep(auth.user ? "beats" : "email");
+  }, [auth.ready, auth.user, step, router, next, isInviteFlow]);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -102,8 +105,13 @@ export function Onboarding() {
     try {
       const u = step === "create" ? await auth.signUp(email, password) : await auth.signIn(email, password);
       setPassword("");
-      if (hasProfile(u)) router.replace(next);
-      else go("intro");
+      if (isInviteFlow) {
+        if (hasProfile(u)) router.replace(next);
+        else go("intro");
+      } else {
+        if (hasCompletedOnboarding(u)) router.replace(next);
+        else go("beats");
+      }
     } catch (err) {
       const code = err instanceof AuthError ? err.code : null;
       // The "been here before?" marker can be missing (an address the database can't key). Firebase knows better.
@@ -136,6 +144,7 @@ export function Onboarding() {
     setBusy(true);
     try {
       await auth.saveProfile({ name: n, color });
+      await auth.updatePrefs({ onboardingCompleted: true }).catch(() => {});
       bird.current?.pat(0, 4);
       router.replace(next);
     } catch {
@@ -269,6 +278,7 @@ export function Onboarding() {
   }, [landed, trail.length]);
 
   if (!step) return null;
+  if (step === "beats" && auth.user) return <GeneralOnboarding user={auth.user} />;
 
   const isAuth = step === "email" || step === "password" || step === "create";
   const showBird = step === "intro" || step === "name";

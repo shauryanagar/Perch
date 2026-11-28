@@ -31,6 +31,9 @@
         "dailyGoalMinutes": {
           ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 720"
         },
+        "onboardingCompleted": {
+          ".validate": "newData.isBoolean()"
+        },
         "$other": {
           ".validate": false
         }

@@ -698,8 +698,38 @@ export class BirdModel {
     this.nextLook = this.time + 10; // the routine owns the head until it's done
   }
 
+  /** Spring squash on landing, holding briefly before a directed look. */
+  touchdown() {
+    if (this.state === "sleeping") return;
+    this.squash.v += 6.2;
+    this.teeter.v += 2.2;
+    this.tail.v -= 4.5;
+    this.rustle = Math.min(1.4, this.rustle + 0.7);
+    this.headYaw.target = this.lookAtViewer() * 0.25;
+    this.headPitch.target = 0.22;
+    this.headRoll.target = 0;
+    this.nextLook = this.time + 2.5;
+  }
+
+  /** Snap the bird's head toward the viewer or sideways along the branch, optionally blinking. */
+  look(dir: "viewer" | "right" | "left", opts?: { blink?: boolean; roll?: number }) {
+    if (this.state === "sleeping") return;
+    if (dir === "viewer") {
+      this.headYaw.target = this.lookAtViewer();
+      this.headPitch.target = -0.02;
+      this.headRoll.target = opts?.roll ?? this.p.headRoll;
+    } else {
+      const worldYaw = dir === "right" ? 0.78 : -0.78;
+      this.headYaw.target = Math.max(-1.2, Math.min(1.2, worldYaw - this.p.yaw));
+      this.headPitch.target = -0.04;
+      this.headRoll.target = opts?.roll ?? (dir === "right" ? -0.14 : 0.14);
+    }
+    if (opts?.blink) this.blinkUntil = this.time + 0.11;
+    this.nextLook = this.time + 3.2;
+  }
+
   /** A pat. dx/dy is the pointer's travel (screen px), for which way the fur gets pushed. */
-  pat(dx = 0, dy = 0) {
+  pat(dx = 0, dy = 0, forceChirp = false) {
     const asleep = this.state === "sleeping";
     this.squash.v += asleep ? 2.6 : 6.5;
     this.rustle = Math.min(1.4, this.rustle + 1);
@@ -710,7 +740,7 @@ export class BirdModel {
     this.squintUntil = this.time + 0.35; // squee
     this.headPitch.v += 3;
     this.tail.v += 4;
-    if (this.r.next() < 0.3) this.chirpAt = this.time + 0.55;
+    if (forceChirp || this.r.next() < 0.3) this.chirpAt = this.time + (forceChirp ? 0.35 : 0.55);
   }
 
   /** Stroking without pressing hard: just the fur. */

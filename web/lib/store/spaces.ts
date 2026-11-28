@@ -52,7 +52,27 @@ export function shortTask(task: string) {
   return t;
 }
 
-export const spaceTitle = (s: Pick<Space, "course" | "task">) => `${s.course}: ${shortTask(s.task)}`;
+export const spaceTitle = (s: Pick<Space, "course" | "task">) =>
+  s.course && s.task ? `${s.course}: ${shortTask(s.task)}` : s.course || shortTask(s.task);
+
+/** Parse a single "MATH 137: Quiz 10" style line into course + task for createSpace. */
+export function parseCourseAndTask(raw: string): { course: string; task: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { course: "", task: "" };
+  const colon = trimmed.indexOf(":");
+  if (colon !== -1) {
+    return { course: trimmed.slice(0, colon).trim(), task: trimmed.slice(colon + 1).trim() };
+  }
+  const courseCode = trimmed.match(/^([A-Za-z]{2,6}\s*\d{2,4}[A-Za-z]?)\s+(.+)$/);
+  if (courseCode) {
+    return { course: courseCode[1].trim(), task: courseCode[2].trim() };
+  }
+  const space = trimmed.indexOf(" ");
+  if (space !== -1) {
+    return { course: trimmed.slice(0, space).trim(), task: trimmed.slice(space + 1).trim() };
+  }
+  return { course: trimmed, task: "" };
+}
 
 /** "Quiz 9" → "Quiz 10", "Quiz 9?" → "Quiz 10?", "Midterm" → "Midterm 2". */
 export function incrementTask(task: string) {

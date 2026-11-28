@@ -43,7 +43,9 @@ export type BirdHandle = {
   playEmote(emote: EmoteId): void;
   flap(seconds?: number): void;
   land(): void;
-  pat(dx?: number, dy?: number): void;
+  touchdown(): void;
+  look(dir: "viewer" | "right" | "left", opts?: { blink?: boolean; roll?: number }): void;
+  pat(dx?: number, dy?: number, forceChirp?: boolean): void;
   stroke(dx: number, dy: number): void;
   dispose(): void;
 };
@@ -193,8 +195,16 @@ class Stage {
         model.land();
         this.kick();
       },
-      pat: (dx, dy) => {
-        model.pat(dx, dy);
+      touchdown: () => {
+        model.touchdown();
+        this.kick();
+      },
+      look: (dir, opts) => {
+        model.look(dir, opts);
+        this.kick();
+      },
+      pat: (dx, dy, forceChirp) => {
+        model.pat(dx, dy, forceChirp);
         this.kick();
       },
       stroke: (dx, dy) => model.stroke(dx, dy),
