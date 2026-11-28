@@ -545,6 +545,15 @@ export function Onboarding() {
 
       {/* ── below the branch (desktop) ── */}
       <div className="onb-below">
+        <Layer on={isAuth}>
+          <p className="onb-oss">
+            We&apos;re proudly{" "}
+            <a href="https://github.com/shauryanagar/Perch" target="_blank" rel="noopener noreferrer">
+              open source
+            </a>{" "}
+            🤗
+          </p>
+        </Layer>
         <Layer on={step === "name"}>
           <p className="hand onb-caption">
             Your friends see this bird on the branch whenever you&apos;re studying. That&apos;s the whole idea.

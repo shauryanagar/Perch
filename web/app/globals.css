@@ -696,6 +696,26 @@ button {
   color: var(--ink);
 }
 
+.onb-oss {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+.onb-oss a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(75, 64, 60, 0.45);
+  transition: text-decoration-color 140ms ease;
+}
+
+.onb-oss a:hover {
+  text-decoration-color: var(--ink);
+}
+
 /* As the bird arrives, the big logo drifts off to the left and fades. */
 .onb[data-step="intro"] .onb-hello {
   transition:
@@ -844,19 +864,10 @@ button {
 
 .onb-or {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  justify-content: center;
   margin: 14px 0 12px;
   font-size: 13px;
   color: var(--ink-soft);
-}
-
-.onb-or::before,
-.onb-or::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: rgba(75, 64, 60, 0.2);
 }
 
 .onb-google {
@@ -966,10 +977,13 @@ button {
 /* below the branch: desktop caption only */
 .onb-below {
   grid-area: below;
-  display: none;
+  display: grid;
+  align-items: end;
+  padding-top: 20px;
 }
 
 .onb-caption {
+  display: none;
   margin: 0;
   max-width: 40ch;
   font-size: 30px;
@@ -1166,8 +1180,12 @@ button {
   }
 
   .onb-below {
-    display: grid;
-    padding-top: clamp(40px, 8svh, 100px);
+    align-items: start;
+    padding-top: clamp(24px, 5svh, 64px);
+  }
+
+  .onb-caption {
+    display: block;
   }
 }
 

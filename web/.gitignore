@@ -5,3 +5,7 @@ next-env.d.ts
 .firebase
 *-debug.log
 .env*
+!.env.example
+.DS_Store
+*.tsbuildinfo
+AGENTS.md

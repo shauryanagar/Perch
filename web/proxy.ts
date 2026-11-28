@@ -22,6 +22,12 @@ function livekitConnectOrigins(): string[] {
 const LIVEKIT_ORIGINS = livekitConnectOrigins();
 const IS_PROD = process.env.NODE_ENV === "production";
 
+function firebaseFrameOrigin(): string[] {
+  const domain = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN?.trim();
+  if (!domain || !/^[a-z0-9.-]+$/i.test(domain)) return [];
+  return [`https://${domain}`];
+}
+
 function buildCsp(): string {
   const connectSources = [
     "'self'",
@@ -37,16 +43,32 @@ function buildCsp(): string {
     ...(IS_PROD ? [] : ["ws:", "wss:"]),
   ].join(" ");
 
+  const frameSources = [
+    "'self'",
+    "blob:",
+    ...firebaseFrameOrigin(),
+    "https://accounts.google.com",
+  ].join(" ");
+
+  const scriptSources = [
+    "'self'",
+    "'unsafe-inline'",
+    "'wasm-unsafe-eval'",
+    ...(IS_PROD ? [] : ["'unsafe-eval'"]),
+    "https://apis.google.com",
+    "https://accounts.google.com",
+  ].join(" ");
+
   return [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://apis.google.com https://accounts.google.com",
+    `script-src ${scriptSources}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https://*.googleusercontent.com",
     "font-src 'self' data:",
     "media-src 'self' blob:",
     "worker-src 'self' blob:",
     `connect-src ${connectSources}`,
-    "frame-src 'self' blob: https://perch-study-7128.firebaseapp.com https://accounts.google.com",
+    `frame-src ${frameSources}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

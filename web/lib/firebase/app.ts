@@ -12,20 +12,20 @@ import {
 import { getDatabase, type Database } from "firebase/database";
 
 /**
- * The Firebase project behind Perch. These values identify the project; they
- * aren't secrets (what anyone may read or write is decided by
- * database.rules.json, not by hiding this).
+ * The Firebase project behind Perch. Values come from NEXT_PUBLIC_FIREBASE_*
+ * environment variables in .env.local (what anyone may read or write is decided
+ * by database.rules.json).
  *
  * Only Auth and the Realtime Database are loaded. Slow Chromebooks pay for
  * every kilobyte, so nothing else from the SDK is imported anywhere.
  */
 const config = {
-  apiKey: "AIzaSyB3d6nsfpjBOUnuXUum5dNr3pBtC5sgYkE",
-  authDomain: "perch-study-7128.firebaseapp.com",
-  databaseURL: "https://perch-study-7128-default-rtdb.firebaseio.com",
-  projectId: "perch-study-7128",
-  appId: "1:1060630026155:web:91454c0c94272901a1a4ee",
-  messagingSenderId: "1060630026155",
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY?.trim() || "",
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN?.trim() || "",
+  databaseURL: process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL?.trim() || "",
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim() || "",
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID?.trim() || "",
+  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID?.trim() || "",
 };
 
 /**
@@ -43,7 +43,12 @@ let lastApp: FirebaseApp | null = null;
 let tabAuth: Auth | null = null;
 let lastAuth: Auth | null = null;
 
-const fbApp = () => (app ??= getApps().find((a) => a.name === "[DEFAULT]") ?? initializeApp(config));
+const fbApp = () => {
+  if (!config.apiKey || !config.databaseURL || !config.projectId) {
+    throw new Error("Missing NEXT_PUBLIC_FIREBASE_* env vars. Copy .env.example to .env.local and fill in your Firebase config.");
+  }
+  return (app ??= getApps().find((a) => a.name === "[DEFAULT]") ?? initializeApp(config));
+};
 
 export function fbAuth(): Auth {
   if (tabAuth) return tabAuth;

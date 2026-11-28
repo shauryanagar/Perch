@@ -12,9 +12,29 @@ import "./globals.css";
 const nunito = Nunito({ subsets: ["latin"], weight: ["400", "600", "800"], variable: "--font-body" });
 const hand = Patrick_Hand({ subsets: ["latin"], weight: "400", variable: "--font-hand" });
 
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ??
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : process.env.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL}`
+      : "http://localhost:3000");
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: "perch",
   description: "Studying is better together.",
+  openGraph: {
+    title: "perch",
+    description: "Studying is better together.",
+    siteName: "perch",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "perch",
+    description: "Studying is better together.",
+  },
 };
 
 export const viewport: Viewport = {

@@ -4,8 +4,8 @@
  * per-instance sliding-window rate limiting.
  */
 
-export const FIREBASE_API_KEY = process.env.NEXT_PUBLIC_FIREBASE_API_KEY?.trim() || "AIzaSyB3d6nsfpjBOUnuXUum5dNr3pBtC5sgYkE";
-export const DATABASE_URL = process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL?.trim() || "https://perch-study-7128-default-rtdb.firebaseio.com";
+export const FIREBASE_API_KEY = process.env.NEXT_PUBLIC_FIREBASE_API_KEY?.trim() || "";
+export const DATABASE_URL = process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL?.trim() || "";
 
 export const SAFE_KEY = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_TOKEN_LEN = 8192;
@@ -22,7 +22,7 @@ export function bearerToken(req: Request): string | null {
 
 /** Verify Firebase ID token with Google Identity Toolkit; returns UID or null. */
 export async function uidOf(idToken: string): Promise<string | null> {
-  if (!idToken || idToken.length > MAX_TOKEN_LEN) return null;
+  if (!FIREBASE_API_KEY || !idToken || idToken.length > MAX_TOKEN_LEN) return null;
   const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_API_KEY}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -37,7 +37,7 @@ export async function uidOf(idToken: string): Promise<string | null> {
 }
 
 export async function isSpaceMember(space: string, uid: string, idToken: string): Promise<boolean> {
-  if (!SAFE_KEY.test(space) || !SAFE_KEY.test(uid)) return false;
+  if (!DATABASE_URL || !SAFE_KEY.test(space) || !SAFE_KEY.test(uid)) return false;
   const res = await fetch(
     `${DATABASE_URL}/spaces/${encodeURIComponent(space)}/members/${encodeURIComponent(uid)}.json?auth=${encodeURIComponent(idToken)}`,
     {
