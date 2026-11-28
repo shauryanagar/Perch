@@ -109,7 +109,7 @@ export function FriendLink({ code }: { code: string }) {
         />
         {!isFull && (
           <div className="friend-hover" aria-hidden>
-            <Bird id={user?.uid ?? `guest:${code}`} name={user?.name ?? "you"} color={user?.color} onHandle={onHandle} />
+            <Bird id={user?.uid ?? `guest:${code}`} name={user?.name ?? "you"} color={user?.color} hat={user?.hat} lower={user?.lower} onHandle={onHandle} />
           </div>
         )}
       </div>

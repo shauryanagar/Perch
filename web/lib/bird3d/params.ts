@@ -1,5 +1,9 @@
 import { rng } from "@/lib/random";
 
+export type HatId = "none" | "nerd glasses" | "beanie" | "paper boat" | "beret" | "twig crown" | "snow cap";
+export type LowerId = "none" | "scarf" | "bow tie" | "little bell" | "wool collar" | "tiny satchel" | "tech bro lanyard";
+export type EmoteId = "chirp" | "squee" | "flutter" | "dance" | "griddy" | "six seven" | "determined" | "sleepy" | "tilt";
+
 /**
  * Everything that makes one shima enaga different from the next.
  * Pure data (no three.js) so the DOM side can read it too.
@@ -9,6 +13,10 @@ import { rng } from "@/lib/random";
 export type BirdParams = {
   /** The person's identity colour, shown as a stripe down the tail. */
   accent?: string;
+  /** Equipped head accessory. */
+  hat?: HatId;
+  /** Equipped neck/body accessory. */
+  lower?: LowerId;
   /** Body turn away from the viewer, radians. Never zero: a bird square-on looks like a sticker. */
   yaw: number;
   /** Which way it lies when asleep: -1 head left, 1 head right. */

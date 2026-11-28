@@ -2,7 +2,7 @@
  * Data shapes, and where each lives in the Realtime Database.
  * Who may read or write each one is in database.rules.json.
  *
- *   users/{uid}                    name, tail colour            (anyone with the uid can read)
+ *   users/{uid}                    name, tail colour, bird prefs (anyone with the uid can read)
  *   emails/{email}                 true                         ("been here before?")
  *   codes/{code}                   space id                     (the invite link)
  *   spaces/{id}                    Space, members as {uid: joinedAt}
@@ -10,6 +10,7 @@
  *   presence/{spaceId}/{uid}       Presence
  *   totals/{spaceId}/{uid}         ms on the branch (points)
  *   sessions/{spaceId}/{id}        Sitting                      (week dots, "nobody since Monday")
+ *   studyStats/{uid}/...           StudyLog, DailyRollup        (retroactive & ongoing stats)
  *   files/{spaceId}/{id}           HungFile
  *   boards/{spaceId}/{kind}/{id}   one stroke / item / ghost    (lib/store/board.ts)
  *   blobs/{spaceId}/{id}           a file, photo or voice note  (lib/store/blobs.ts)

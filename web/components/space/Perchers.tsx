@@ -3,11 +3,15 @@
 import { Bird } from "@/components/Bird";
 import { SkyBranch } from "@/components/SkyBranch";
 import { Wobble } from "@/components/Wobble";
+import type { EmoteId, HatId, LowerId } from "@/lib/bird3d/params";
 
 export type Percher = {
   uid: string;
   name: string;
   color?: string;
+  hat?: HatId;
+  lower?: LowerId;
+  emote?: EmoteId;
   asleep?: boolean;
   /** Hand-lettered under the bird: name, then a line like "52 min". */
   label?: string;
@@ -30,6 +34,8 @@ export function Perchers({
   wide = { start: 0.12, step: 0.13 },
   narrow = { start: 0.14, step: 0.3 },
   narrowMax = 3,
+  remoteEmotes,
+  onPatBird,
   className = "",
   children,
 }: {
@@ -43,6 +49,8 @@ export function Perchers({
   wide?: Layout;
   narrow?: Layout;
   narrowMax?: number;
+  remoteEmotes?: Record<string, { emote: EmoteId; key: number }>;
+  onPatBird?: (uid: string) => void;
   className?: string;
   /** Extra things on the branch (the big Perch pill on desktop). */
   children?: React.ReactNode;
@@ -68,7 +76,17 @@ export function Perchers({
             return (
               <div key={key} className={`pchr ${hideNarrow ? "pchr-wide-only" : ""}`} style={pos}>
                 {isBird ? (
-                  <Bird id={b.uid} name={b.name} color={b.color} state={b.asleep ? "sleeping" : "awake"} />
+                  <Bird
+                    id={b.uid}
+                    name={b.name}
+                    color={b.color}
+                    hat={b.hat}
+                    lower={b.lower}
+                    emote={b.emote}
+                    remoteEmote={remoteEmotes?.[b.uid] ?? null}
+                    onPat={onPatBird && !b.asleep ? () => onPatBird(b.uid) : undefined}
+                    state={b.asleep ? "sleeping" : "awake"}
+                  />
                 ) : (
                   <button type="button" className="seat" onClick={onSeat} aria-label="Open seat. Bring someone" tabIndex={onSeat ? 0 : -1}>
                     <Wobble seedKey={`${seedKey}:seat:${i}`} fill="rgba(255,255,255,0.35)" stroke="#fff" strokeWidth={2.5} dashed={[9, 6]} estWidth={60} />

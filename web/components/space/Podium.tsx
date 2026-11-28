@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import type { BirdHandle } from "@/lib/bird3d/stage";
+import type { EmoteId, HatId, LowerId } from "@/lib/bird3d/params";
 import { rng } from "@/lib/random";
 import { useSeed } from "@/lib/seed";
 import { Bird } from "@/components/Bird";
@@ -12,6 +13,9 @@ export type PodiumEntry = {
   name: string;
   label: string;
   color?: string;
+  hat?: HatId;
+  lower?: LowerId;
+  emote?: EmoteId;
   points: number;
 };
 
@@ -151,8 +155,14 @@ function PodiumSlot({ spaceId, slot }: { spaceId: string; slot: Slot }) {
     const t = setTimeout(() => {
       landed.current = true;
       // Only 1st place runs the full landing shake + chirp so three birds don't all chirp at once.
-      if (slot.rank === 1) birdRef.current?.land();
-      else birdRef.current?.pat(0, 10);
+      if (slot.rank === 1) {
+        birdRef.current?.land();
+        if (slot.emote && slot.emote !== "chirp") {
+          setTimeout(() => birdRef.current?.playEmote(slot.emote!), 1600);
+        }
+      } else {
+        birdRef.current?.pat(0, 10);
+      }
     }, slot.delayMs + 180);
     return () => clearTimeout(t);
   }, [slot.delayMs, slot.uid, slot.rank]);
@@ -164,6 +174,9 @@ function PodiumSlot({ spaceId, slot }: { spaceId: string; slot: Slot }) {
           id={slot.uid}
           name={slot.name}
           color={slot.color}
+          hat={slot.hat}
+          lower={slot.lower}
+          emote={slot.emote}
           onHandle={(h) => {
             birdRef.current = h;
             if (h && landed.current) {

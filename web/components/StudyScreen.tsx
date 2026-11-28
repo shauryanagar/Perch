@@ -47,6 +47,8 @@ export function StudyScreen({ user, onSignOut }: { user: User & { name: string }
             xNarrow: 0.14 + i * 0.34,
             state: presence[uid].asleep ? ("sleeping" as const) : ("awake" as const),
             color: people[uid]?.color ?? "#7f889b",
+            hat: people[uid]?.hat,
+            lower: people[uid]?.lower,
           })),
           openSeatX: sitters.length && sitters.length < MAX_BIRDS ? 0.12 + sitters.length * 0.16 + 0.01 : undefined,
           status: st.text,

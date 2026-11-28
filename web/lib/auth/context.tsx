@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { firebaseBackend } from "./firebase";
-import type { AuthBackend, User } from "./types";
+import type { AuthBackend, User, UserPrefs } from "./types";
 
 /** The one place that picks a backend. Screens only ever see the AuthBackend interface. */
 const backend: AuthBackend = firebaseBackend;
@@ -16,6 +16,7 @@ type AuthState = {
   signUp: AuthBackend["signUp"];
   signOut: () => Promise<void>;
   saveProfile: (profile: { name: string; color: string }) => Promise<User>;
+  updatePrefs: (prefs: UserPrefs) => Promise<User>;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -66,9 +67,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [user],
   );
 
+  const updatePrefs = useCallback(
+    async (prefs: UserPrefs) => {
+      if (!user) throw new Error("not signed in");
+      // Optimistically apply immediately so UI & 3D birds update without waiting for round-trip.
+      setUser((prev) => (prev ? { ...prev, ...prefs } : prev));
+      const u = await backend.updatePrefs(user.uid, prefs);
+      setUser(u);
+      return u;
+    },
+    [user],
+  );
+
   const value = useMemo(
-    () => ({ ready, user, exists: backend.exists, signIn, signUp, signOut, saveProfile }),
-    [ready, user, signIn, signUp, signOut, saveProfile],
+    () => ({ ready, user, exists: backend.exists, signIn, signUp, signOut, saveProfile, updatePrefs }),
+    [ready, user, signIn, signUp, signOut, saveProfile, updatePrefs],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

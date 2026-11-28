@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import { onChildAdded, onChildChanged, onChildRemoved, ref, set, update } from "firebase/database";
 import { fbDb } from "@/lib/firebase/app";
 import { serverNow } from "./live";
@@ -119,10 +119,40 @@ export function readBoard(spaceId: string): Board {
   return s.board;
 }
 
+const EMPTY_BOARDS: Record<string, Board> = {};
+
 export function useBoard(spaceId: string | undefined): Board {
   const sub = useCallback((l: () => void) => (spaceId ? subscribe(spaceId, l) : () => {}), [spaceId]);
   const get = useCallback(() => (spaceId ? readBoard(spaceId) : EMPTY_BOARD), [spaceId]);
   return useSyncExternalStore(sub, get, () => EMPTY_BOARD);
+}
+
+export function useBoardsAcross(spaceIds: string[]): Record<string, Board> {
+  const key = spaceIds.join(",");
+  const ids = useMemo(() => (key ? key.split(",").filter(Boolean) : []), [key]);
+  const cache = useRef<Record<string, Board>>(EMPTY_BOARDS);
+
+  const sub = useCallback(
+    (l: () => void) => {
+      const offs = ids.map((id) => subscribe(id, l));
+      return () => offs.forEach((off) => off());
+    },
+    [ids],
+  );
+
+  const get = useCallback(() => {
+    const prev = cache.current;
+    const prevKeys = Object.keys(prev);
+    if (prevKeys.length === ids.length && ids.every((id) => prev[id] === readBoard(id))) {
+      return prev;
+    }
+    const next: Record<string, Board> = {};
+    for (const id of ids) next[id] = readBoard(id);
+    cache.current = next;
+    return next;
+  }, [ids]);
+
+  return useSyncExternalStore(sub, get, () => EMPTY_BOARDS);
 }
 
 /**

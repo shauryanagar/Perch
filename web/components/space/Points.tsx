@@ -88,7 +88,7 @@ export function Points({
           return (
             <li key={r.uid} className="points-row">
               <span className="mini-bird" aria-hidden>
-                <Bird id={r.uid} name={u?.name ?? "someone"} color={u?.color} state={r.asleep ? "sleeping" : "awake"} />
+                <Bird id={r.uid} name={u?.name ?? "someone"} color={u?.color} hat={u?.hat} lower={u?.lower} state={r.asleep ? "sleeping" : "awake"} />
               </span>
               <span className="points-who">
                 <span className="points-name">{r.uid === me ? "you" : (u?.name ?? "someone")}</span>

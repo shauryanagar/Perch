@@ -1,4 +1,5 @@
 import type { BirdState } from "@/components/Bird";
+import type { HatId, LowerId } from "@/lib/bird3d/params";
 
 export type Sitter = {
   id: string;
@@ -10,6 +11,8 @@ export type Sitter = {
   state: BirdState;
   /** Identity colour, shown on the bird's tail. */
   color: string;
+  hat?: HatId;
+  lower?: LowerId;
 };
 
 /** What one branch on the study tab needs to draw (built from a Space + presence). */

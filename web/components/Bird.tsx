@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSeed } from "@/lib/seed";
-import { birdParams } from "@/lib/bird3d/params";
+import { birdParams, type EmoteId, type HatId, type LowerId } from "@/lib/bird3d/params";
 import type { BirdHandle } from "@/lib/bird3d/stage";
 
 /**
@@ -23,24 +23,74 @@ export type BirdProps = {
   state?: BirdState;
   /** Identity colour, shown as a stripe down the tail. Changing it repaints in place. */
   color?: string;
+  /** Equipped head accessory. */
+  hat?: HatId;
+  /** Equipped neck/body accessory. */
+  lower?: LowerId;
+  /** Equipped/previewed emote (fired on pat / social moments, never loops idly). */
+  emote?: EmoteId;
+  /** Remote branch-wide emote trigger. */
+  remoteEmote?: { emote: EmoteId; key: number } | null;
+  /** Transient hand-lettered aside above the bird (e.g. from emote preview). */
+  aside?: { text: string; key: number } | null;
+  /** Optional pat callback (e.g. to trigger an equipped emote in stats preview or broadcast on a branch). */
+  onPat?: () => void;
   /** For scenes that need to poke the bird directly (e.g. the landing plop in onboarding). */
   onHandle?: (h: BirdHandle | null) => void;
 };
 
-export function Bird({ id, name, state = "awake", color, onHandle }: BirdProps) {
+const EMOTE_ASIDE: Partial<Record<EmoteId, string>> = {
+  squee: "squee!",
+  flutter: "flit flit",
+  dance: "♪ ♪",
+  griddy: "right foot creep",
+  "six seven": "6  7",
+  determined: "...",
+  sleepy: "z z z",
+  tilt: "?",
+};
+
+export function Bird({
+  id,
+  name,
+  state = "awake",
+  color,
+  hat = "none",
+  lower = "none",
+  emote,
+  remoteEmote,
+  aside,
+  onPat,
+  onHandle,
+}: BirdProps) {
   const seed = useSeed(`bird:${id}`);
   const params = useMemo(() => birdParams(seed), [seed]);
   const colorRef = useRef(color);
   colorRef.current = color;
+  const hatRef = useRef(hat);
+  hatRef.current = hat;
+  const lowerRef = useRef(lower);
+  lowerRef.current = lower;
   const onHandleRef = useRef(onHandle);
   onHandleRef.current = onHandle;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const handle = useRef<BirdHandle | null>(null);
   const [ready, setReady] = useState(false);
   const [chirps, setChirps] = useState<number[]>([]);
+  const [selfAside, setSelfAside] = useState<{ text: string; key: number } | null>(null);
   const last = useRef<{ x: number; y: number } | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  const triggerEmoteFeedback = (em: EmoteId) => {
+    handle.current?.playEmote(em);
+    const txt = EMOTE_ASIDE[em];
+    if (txt) {
+      const key = performance.now();
+      setSelfAside({ text: txt, key });
+      setTimeout(() => setSelfAside((cur) => (cur?.key === key ? null : cur)), em === "sleepy" ? 2400 : 1800);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -48,13 +98,18 @@ export function Bird({ id, name, state = "awake", color, onHandle }: BirdProps) 
     import("@/lib/bird3d/stage").then(({ getStage }) => {
       const stage = getStage();
       if (cancelled || !stage || !canvasRef.current) return;
-      handle.current = stage.add(canvasRef.current, { ...params, accent: colorRef.current }, stateRef.current, {
-        onChirp: () => {
-          const key = performance.now();
-          setChirps((c) => [...c.slice(-2), key]);
-          setTimeout(() => setChirps((c) => c.filter((k) => k !== key)), 1800);
+      handle.current = stage.add(
+        canvasRef.current,
+        { ...params, accent: colorRef.current, hat: hatRef.current, lower: lowerRef.current },
+        stateRef.current,
+        {
+          onChirp: () => {
+            const key = performance.now();
+            setChirps((c) => [...c.slice(-2), key]);
+            setTimeout(() => setChirps((c) => c.filter((k) => k !== key)), 1800);
+          },
         },
-      });
+      );
       onHandleRef.current?.(handle.current);
       setReady(true);
     });
@@ -71,12 +126,33 @@ export function Bird({ id, name, state = "awake", color, onHandle }: BirdProps) 
   }, [color]);
 
   useEffect(() => {
+    handle.current?.setHat(hat);
+  }, [hat]);
+
+  useEffect(() => {
+    handle.current?.setLower(lower);
+  }, [lower]);
+
+  useEffect(() => {
     handle.current?.setState(state);
   }, [state]);
 
+  const lastRemoteKey = useRef<number>(0);
+  useEffect(() => {
+    if (!remoteEmote || remoteEmote.key === lastRemoteKey.current) return;
+    lastRemoteKey.current = remoteEmote.key;
+    triggerEmoteFeedback(remoteEmote.emote);
+  }, [remoteEmote]);
+
   const onDown = (e: React.PointerEvent) => {
     last.current = { x: e.clientX, y: e.clientY };
-    handle.current?.pat(e.movementX, e.movementY);
+    if (onPat) {
+      onPat();
+    } else if (emote && state !== "sleeping") {
+      triggerEmoteFeedback(emote);
+    } else {
+      handle.current?.pat(e.movementX, e.movementY);
+    }
   };
   const onMove = (e: React.PointerEvent) => {
     const prev = last.current;
@@ -105,6 +181,11 @@ export function Bird({ id, name, state = "awake", color, onHandle }: BirdProps) 
         onPointerMove={onMove}
         onPointerLeave={onLeave}
       />
+      {(aside ?? selfAside) && (
+        <span key={(aside ?? selfAside)!.key} className="bird-say hand" style={{ left: "50%" }} aria-hidden>
+          {(aside ?? selfAside)!.text}
+        </span>
+      )}
       {chirps.map((k) => (
         <span key={k} className={`bird-chirp ${facing < 0 ? "is-left" : ""}`} style={{ left: `${50 + facing * 16}%` }} aria-hidden>
           {/* Two little sound marks by the beak, one per chirp. Drawn by hand, like the rest. */}

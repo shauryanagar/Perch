@@ -64,7 +64,7 @@ export function Onboarding() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
-  const [color, setColor] = useState<string>(TAIL_COLORS[0].hex);
+  const [color, setColor] = useState<string>(() => TAIL_COLORS[Math.floor(Math.random() * TAIL_COLORS.length)].hex);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

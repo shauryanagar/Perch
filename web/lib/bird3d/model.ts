@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { rng, type Rng } from "@/lib/random";
-import type { BirdParams } from "./params";
+import type { BirdParams, EmoteId, HatId, LowerId } from "./params";
 import { furMesh, type FurUniforms } from "./fur";
 
 /**
@@ -77,6 +77,12 @@ export class BirdModel {
   private eyes: THREE.Object3D[] = [];
   private beakLower!: THREE.Object3D;
   private beakUpper!: THREE.Object3D;
+  private hatMount = new THREE.Group();
+  private lowerMount = new THREE.Group();
+  private brows: THREE.Object3D[] = [];
+  private currentHat: HatId = "none";
+  private currentLower: LowerId = "none";
+  private accentHex?: string;
 
   private bodyU!: FurUniforms;
   private headU!: FurUniforms;
@@ -118,6 +124,12 @@ export class BirdModel {
   private nextFlick: number;
   private chirpAt = -1;
   private squintUntil = 0;
+  private determinedUntil = 0;
+  private tailWagUntil = 0;
+  private danceUntil = 0;
+  private griddyUntil = 0;
+  private sixSevenUntil = 0;
+  private sleepyUntil = 0;
   private blinkUntil = 0;
   private lastHeadYaw = 0;
   private lastHeadPitch = 0;
@@ -138,8 +150,11 @@ export class BirdModel {
     this.nextBlink = this.r.range(1, 5);
     this.nextChirp = this.r.range(6, 30) / p.chatty;
     this.nextFlick = this.r.range(3, 10);
+    this.accentHex = p.accent;
 
     this.build(shells);
+    if (p.hat && p.hat !== "none") this.setHat(p.hat);
+    if (p.lower && p.lower !== "none") this.setLower(p.lower);
   }
 
   private lookAtViewer() {
@@ -311,6 +326,24 @@ export class BirdModel {
     this.beakUpper = upper;
     this.beakLower = lower;
 
+    // Subtle brow tufts shown only during the "determined" emote.
+    [-1, 1].forEach((side) => {
+      const at = onHead(side * 0.39, 0.25, 0.025);
+      const brow = furMesh(new THREE.BoxGeometry(0.085, 0.018, 0.02), 1, { color: "#3b2f2c" });
+      brow.position.copy(at);
+      brow.lookAt(at.clone().multiplyScalar(2));
+      brow.rotateZ(side * 0.26);
+      brow.visible = false;
+      this.brows.push(brow);
+      this.head.add(brow);
+    });
+
+    // Accessory mounts: hat rides on the head crown; lower rides on the neck/upper chest.
+    this.hatMount.position.set(0, HEAD_R - 0.01, 0.01);
+    this.head.add(this.hatMount);
+    this.lowerMount.position.set(0, 0.65, 0.02);
+    this.bodyPivot.add(this.lowerMount);
+
     // Legs + feet gripping the branch (feet at y = 0).
     const legGeo = new THREE.CylinderGeometry(0.022, 0.017, 0.26, 6);
     const toeGeo = new THREE.CylinderGeometry(0.01, 0.006, 0.11, 5);
@@ -347,20 +380,286 @@ export class BirdModel {
 
   setState(s: BirdState) {
     this.state = s;
-    this.sleep.target = s === "sleeping" ? 1 : 0;
+    this.sleep.target = s === "sleeping" || this.time < this.sleepyUntil ? 1 : 0;
   }
 
   /** Repaint the identity stripe in place (picking a tail colour shouldn't rebuild the bird). */
   setAccent(hex?: string) {
+    this.accentHex = hex;
     const u = this.tailU;
     if (!hex) {
       u.uAccentW.value = 0;
+    } else {
+      const c = new THREE.Color();
+      c.setStyle(hex, THREE.LinearSRGBColorSpace); // same as fur.ts: keep sRGB numbers as-is
+      (u.uAccent.value as THREE.Vector3).set(c.r, c.g, c.b);
+      u.uAccentW.value = 0.38;
+    }
+    if (this.currentLower === "scarf") {
+      const prev = this.currentLower;
+      this.currentLower = "none";
+      this.setLower(prev);
+    }
+  }
+
+  private clearGroup(g: THREE.Group) {
+    for (const child of [...g.children]) {
+      child.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) {
+          m.geometry.dispose();
+          (m.material as THREE.Material).dispose();
+        }
+      });
+      g.remove(child);
+    }
+  }
+
+  setHat(hat: HatId = "none") {
+    if (hat === this.currentHat) return;
+    this.currentHat = hat;
+    this.clearGroup(this.hatMount);
+    const m = this.hatMount;
+    if (hat === "none") return;
+
+    if (hat === "nerd glasses") {
+      // Bold, chunky horn-rimmed trapezoid glasses (like the classic nerd emoji) right over the eyes.
+      const fy = -0.335;
+      const fz = 0.43;
+      const frameCol = "#231d1b";
+      // Thick continuous top brow bar spanning across both eyes
+      const browBar = furMesh(new THREE.BoxGeometry(0.56, 0.045, 0.032), 1, { color: frameCol });
+      browBar.position.set(0, fy + 0.072, fz + 0.012);
+      m.add(browBar);
+
+      for (const side of [-1, 1]) {
+        const g = new THREE.Group();
+        g.position.set(side * 0.165, fy, fz);
+        g.rotation.y = side * 0.24;
+        // Bottom + outer + inner chunky frame bars forming a bold slightly-tapered frame
+        const bot = furMesh(new THREE.BoxGeometry(0.185, 0.032, 0.028), 1, { color: frameCol });
+        bot.position.set(0, -0.068, 0);
+        const outer = furMesh(new THREE.BoxGeometry(0.032, 0.15, 0.028), 1, { color: frameCol });
+        outer.position.set(side * 0.088, 0.002, 0);
+        outer.rotation.z = side * 0.09;
+        const inner = furMesh(new THREE.BoxGeometry(0.03, 0.145, 0.028), 1, { color: frameCol });
+        inner.position.set(-side * 0.084, 0, 0);
+        inner.rotation.z = -side * 0.07;
+        // Transparent glass lens so the bird's bead eyes show clearly behind the frames
+        const lens = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.15, 0.125),
+          new THREE.MeshBasicMaterial({ color: 0xeef4fc, transparent: true, opacity: 0.16, depthWrite: false }),
+        );
+        lens.position.set(0, 0, -0.008);
+        g.add(bot, outer, inner, lens);
+        // Temple arm wrapping back along the head
+        const arm = furMesh(new THREE.BoxGeometry(0.02, 0.026, 0.24), 1, { color: frameCol });
+        arm.position.set(side * 0.265, fy + 0.055, fz - 0.11);
+        arm.rotation.y = side * -0.18;
+        m.add(g, arm);
+      }
+      // Chunky nose bridge
+      const bridge = furMesh(new THREE.BoxGeometry(0.09, 0.032, 0.028), 1, { color: frameCol });
+      bridge.position.set(0, fy + 0.035, fz + 0.022);
+      m.add(bridge);
+    } else if (hat === "beanie") {
+      const dome = furMesh(new THREE.SphereGeometry(0.24, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), 1, { color: "#8c584c" });
+      dome.position.set(0, -0.02, 0);
+      const cuff = furMesh(new THREE.TorusGeometry(0.23, 0.045, 10, 22), 1, { color: "#a86d5e" });
+      cuff.rotation.x = Math.PI / 2;
+      cuff.position.set(0, -0.01, 0);
+      const pom = furMesh(new THREE.SphereGeometry(0.06, 12, 10), 1, { color: "#fbf9f5" });
+      pom.position.set(0, 0.23, 0);
+      m.add(dome, cuff, pom);
+    } else if (hat === "beret") {
+      const cap = furMesh(new THREE.SphereGeometry(0.25, 18, 12), 1, { color: "#6d5545" });
+      cap.scale.set(1.12, 0.34, 1.08);
+      cap.position.set(-0.03, 0.04, 0);
+      cap.rotation.z = 0.16;
+      const stem = furMesh(new THREE.CylinderGeometry(0.012, 0.014, 0.06, 6), 1, { color: "#3b2f2c" });
+      stem.position.set(-0.04, 0.13, 0);
+      stem.rotation.z = 0.2;
+      m.add(cap, stem);
+    } else if (hat === "snow cap") {
+      // Oversized slouchy slate-blue winter cap pulled down low right above the eyes.
+      const dome = furMesh(new THREE.SphereGeometry(0.39, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.56), 1, { color: "#5e789c" });
+      dome.scale.set(1.04, 0.92, 1.08);
+      dome.position.set(0, -0.17, -0.02);
+      dome.rotation.x = -0.14;
+      const cuff = furMesh(new THREE.TorusGeometry(0.385, 0.065, 12, 28), 1, { color: "#fbf9f5" });
+      cuff.rotation.x = Math.PI / 2 - 0.14;
+      cuff.position.set(0, -0.17, 0.01);
+      const pom = furMesh(new THREE.SphereGeometry(0.085, 12, 10), 1, { color: "#fbf9f5" });
+      pom.position.set(0, 0.18, -0.08);
+      m.add(dome, cuff, pom);
+    } else if (hat === "twig crown") {
+      const ring = furMesh(new THREE.TorusGeometry(0.2, 0.022, 8, 20), 1, { color: "#6d5545" });
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(0, 0.01, 0);
+      m.add(ring);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const spike = furMesh(new THREE.ConeGeometry(0.028, 0.12, 6), 1, { color: "#7c5d48" });
+        spike.position.set(Math.cos(a) * 0.18, 0.07, Math.sin(a) * 0.18);
+        spike.rotation.z = -Math.cos(a) * 0.18;
+        spike.rotation.x = Math.sin(a) * 0.18;
+        m.add(spike);
+      }
+    } else if (hat === "paper boat") {
+      const hull = furMesh(new THREE.CylinderGeometry(0.28, 0.18, 0.075, 4), 1, { color: "#ffffff" });
+      hull.rotation.y = Math.PI / 4;
+      hull.scale.set(1.25, 1, 0.62);
+      hull.position.set(0, 0.025, 0);
+      const sail = furMesh(new THREE.ConeGeometry(0.13, 0.19, 4), 1, { color: "#f3eee6" });
+      sail.rotation.y = Math.PI / 4;
+      sail.scale.set(1.1, 1, 0.55);
+      sail.position.set(0, 0.13, 0);
+      m.add(hull, sail);
+    }
+  }
+
+  setLower(lower: LowerId = "none") {
+    if (lower === this.currentLower) return;
+    this.currentLower = lower;
+    this.clearGroup(this.lowerMount);
+    const m = this.lowerMount;
+    if (lower === "none") return;
+
+    const sx = this.p.width;
+    if (lower === "scarf") {
+      const col = this.accentHex || "#6d5545";
+      const wrap = furMesh(new THREE.TorusGeometry(0.46, 0.065, 12, 28), 1, { color: col });
+      wrap.rotation.x = Math.PI / 2 + 0.08;
+      wrap.scale.set(sx * 1.02, 0.98, 1);
+      const tail = furMesh(new THREE.BoxGeometry(0.11, 0.24, 0.045), 1, { color: col });
+      tail.position.set(0.16 * sx, -0.15, 0.46);
+      tail.rotation.set(-0.22, 0.22, 0.16);
+      m.add(wrap, tail);
+    } else if (lower === "bow tie") {
+      const knot = furMesh(new THREE.SphereGeometry(0.038, 10, 8), 1, { color: "#6d5545" });
+      knot.position.set(0, -0.02, 0.48);
+      for (const side of [-1, 1]) {
+        const wing = furMesh(new THREE.ConeGeometry(0.07, 0.125, 6), 1, { color: "#4b403c" });
+        wing.position.set(side * 0.072, -0.02, 0.47);
+        wing.rotation.z = side * (Math.PI / 2);
+        wing.scale.set(1, 1, 0.45);
+        m.add(wing);
+      }
+      m.add(knot);
+    } else if (lower === "little bell") {
+      const cord = furMesh(new THREE.TorusGeometry(0.495, 0.022, 8, 28), 1, { color: "#6d5545" });
+      cord.rotation.x = Math.PI / 2 + 0.08;
+      cord.position.y = -0.03;
+      cord.scale.set(sx * 1.02, 0.98, 1);
+      const bell = furMesh(new THREE.SphereGeometry(0.068, 12, 10), 1, { color: "#d9b76a", spec: 0.6 });
+      bell.position.set(0, -0.09, 0.52);
+      m.add(cord, bell);
+    } else if (lower === "wool collar") {
+      const base = furMesh(new THREE.TorusGeometry(0.45, 0.062, 10, 28), 1, { color: "#efe8dc" });
+      base.rotation.x = Math.PI / 2 + 0.08;
+      base.scale.set(sx * 1.02, 0.98, 1);
+      m.add(base);
+      // Dense overlapping scallops so it reads as one continuous fluffy fleece collar.
+      for (let i = 0; i < 22; i++) {
+        const a = (i / 22) * Math.PI * 2;
+        const puff = furMesh(new THREE.SphereGeometry(0.066, 10, 8), 1, { color: "#f3eee6" });
+        puff.scale.set(1.05, 0.85, 1.05);
+        puff.position.set(Math.sin(a) * 0.46 * sx, -0.015, Math.cos(a) * 0.45);
+        m.add(puff);
+      }
+    } else if (lower === "tiny satchel") {
+      // Center the crossbody strap on the body sphere (0, 0.46, 0 in bodyPivot) so it wraps outside the fluff.
+      const strapPivot = new THREE.Group();
+      strapPivot.position.set(0, -0.19, -0.02);
+      strapPivot.scale.set(sx * 1.02, 1, 1.02);
+      strapPivot.rotation.z = -0.35;
+      const strap = furMesh(new THREE.TorusGeometry(0.545, 0.018, 8, 36), 1, { color: "#6d5545" });
+      strap.rotation.x = Math.PI / 2;
+      strapPivot.add(strap);
+
+      const bagGroup = new THREE.Group();
+      bagGroup.position.set(0.41 * sx, -0.37, 0.34);
+      bagGroup.rotation.set(0.14, 0.85, 0, "YXZ");
+      const bag = furMesh(new THREE.BoxGeometry(0.19, 0.15, 0.085), 1, { color: "#8b664f" });
+      const flap = furMesh(new THREE.BoxGeometry(0.198, 0.065, 0.095), 1, { color: "#6d5545" });
+      flap.position.set(0, 0.048, 0.004);
+      const clasp = furMesh(new THREE.BoxGeometry(0.032, 0.032, 0.018), 1, { color: "#d9b76a", spec: 0.6 });
+      clasp.position.set(0, 0.02, 0.05);
+      bagGroup.add(bag, flap, clasp);
+      m.add(strapPivot, bagGroup);
+    } else if (lower === "tech bro lanyard") {
+      const strap = furMesh(new THREE.TorusGeometry(0.475, 0.024, 8, 28), 1, { color: "#2d4c7c" });
+      strap.rotation.x = Math.PI / 2 + 0.12;
+      strap.position.y = -0.02;
+      strap.scale.set(sx * 1.02, 0.98, 1);
+      const clip = furMesh(new THREE.BoxGeometry(0.035, 0.04, 0.025), 1, { color: "#8b95a5" });
+      clip.position.set(0, -0.09, 0.51);
+      const badge = furMesh(new THREE.BoxGeometry(0.14, 0.18, 0.02), 1, { color: "#ffffff" });
+      badge.position.set(0, -0.19, 0.52);
+      badge.rotation.x = -0.14;
+      const stripe = furMesh(new THREE.BoxGeometry(0.142, 0.035, 0.024), 1, { color: "#2d4c7c" });
+      stripe.position.set(0, -0.13, 0.525);
+      stripe.rotation.x = -0.14;
+      m.add(strap, clip, badge, stripe);
+    }
+  }
+
+  playEmote(emote: EmoteId) {
+    if (emote === "sleepy") {
+      this.sleepyUntil = this.time + 2.4;
+      this.sleep.target = 1;
       return;
     }
-    const c = new THREE.Color();
-    c.setStyle(hex, THREE.LinearSRGBColorSpace); // same as fur.ts: keep sRGB numbers as-is
-    (u.uAccent.value as THREE.Vector3).set(c.r, c.g, c.b);
-    u.uAccentW.value = 0.38;
+    this.sleepyUntil = 0;
+    this.sleep.target = this.state === "sleeping" ? 1 : 0;
+    if (this.state === "sleeping") this.setState("awake");
+    if (emote === "chirp") {
+      this.chirpAt = this.time;
+    } else if (emote === "squee") {
+      this.squintUntil = this.time + 1.3;
+      this.squash.v += 9.5;
+      this.puff.v += 2.8;
+      this.headPitch.v -= 3.5;
+      this.headYaw.target = this.lookAtViewer();
+      this.headRoll.target = (this.p.headRoll >= 0 ? 1 : -1) * 0.26;
+      this.tail.v += 6.5;
+      this.flap(0.75);
+      this.nextLook = this.time + 1.4;
+    } else if (emote === "flutter") {
+      this.flap(1.45);
+      this.tailWagUntil = this.time + 1.5;
+      this.teeter.v += 3.2;
+      this.squash.v += 4.2;
+      this.headYaw.target = this.lookAtViewer();
+    } else if (emote === "dance") {
+      this.danceUntil = this.time + 2.0;
+      this.headYaw.target = this.lookAtViewer();
+      this.squash.v += 4.0;
+      this.nextLook = this.time + 2.1;
+    } else if (emote === "griddy") {
+      this.griddyUntil = this.time + 2.1;
+      this.headYaw.target = this.lookAtViewer();
+      this.headPitch.target = 0.18;
+      this.squash.v += 5.0;
+      this.nextLook = this.time + 2.2;
+    } else if (emote === "six seven") {
+      this.sixSevenUntil = this.time + 1.9;
+      this.headYaw.target = this.lookAtViewer();
+      this.squash.v += 3.2;
+      this.nextLook = this.time + 2.0;
+    } else if (emote === "determined") {
+      this.determinedUntil = this.time + 1.5;
+      this.headYaw.target = this.lookAtViewer();
+      this.headPitch.target = 0.12;
+      this.headRoll.target = 0;
+      this.squash.v += 2.6;
+      this.nextLook = this.time + 1.6;
+    } else if (emote === "tilt") {
+      this.headYaw.target = this.lookAtViewer();
+      this.headPitch.target = -0.06;
+      this.headRoll.target = (this.p.headRoll >= 0 ? -1 : 1) * 0.48;
+      this.nextLook = this.time + 1.6;
+    }
   }
 
   /**
@@ -427,7 +726,8 @@ export class BirdModel {
     this.time += dt;
     const t = this.time;
     const p = this.p;
-    const awake = this.state === "awake";
+    const awake = this.state === "awake" && t >= this.sleepyUntil;
+    this.sleep.target = awake ? 0 : 1;
 
     if (awake) this.idle(t);
 
@@ -493,8 +793,39 @@ export class BirdModel {
     this.headRoll.step(dt);
     this.tail.step(dt);
     this.beak.step(dt);
-    this.eyeOpen.target = !awake ? 0.12 : t < this.blinkUntil ? 0.05 : t < this.squintUntil ? 0.35 : 1;
+    const determined = awake && t < this.determinedUntil;
+    this.eyeOpen.target = !awake ? 0.12 : t < this.blinkUntil ? 0.05 : t < this.squintUntil ? 0.14 : determined ? 0.65 : 1;
     this.eyeOpen.step(dt);
+    for (const br of this.brows) br.visible = determined;
+
+    const dancing = awake && t < this.danceUntil;
+    const griddying = awake && t < this.griddyUntil;
+    const sixSevening = awake && t < this.sixSevenUntil;
+    const wagging = awake && t < this.tailWagUntil;
+    if (dancing) {
+      this.bodyPivot.rotation.z = Math.sin(t * 14) * 0.16;
+      this.hop.position.y += Math.abs(Math.sin(t * 14)) * 0.13;
+      this.headRoll.target = Math.sin(t * 7) * 0.34;
+      this.headPitch.target = Math.sin(t * 14) * 0.1;
+    } else if (griddying) {
+      // Alternating heel-stomp hop + forward lean + pumped wings
+      const step = Math.sin(t * 16);
+      this.bodyPivot.rotation.z = step * 0.22;
+      this.hop.position.y += Math.abs(step) * 0.18;
+      this.hop.position.x = step * 0.12;
+      this.headPitch.target = 0.22 + Math.abs(step) * 0.12;
+      this.headRoll.target = -step * 0.2;
+    } else if (sixSevening) {
+      // See-saw alternating left/right weigh-in ("6 ... 7")
+      const sway = Math.sin(t * 10);
+      this.bodyPivot.rotation.z = sway * 0.2;
+      this.headRoll.target = sway * 0.25;
+      this.hop.position.y += Math.abs(sway) * 0.08;
+      this.hop.position.x = 0;
+    } else {
+      this.bodyPivot.rotation.z = 0;
+      this.hop.position.x = 0;
+    }
 
     // ── pose ──
     const breathHz = lerp(0.38, 0.2, sl);
@@ -538,8 +869,18 @@ export class BirdModel {
       }
     }
     for (const { g, side } of this.shoulders) {
-      g.rotation.y = -side * spread;
-      g.rotation.z = side * lift;
+      if (griddying) {
+        const pump = Math.sin(t * 16 + (side > 0 ? 0 : Math.PI));
+        g.rotation.y = -side * (0.45 + Math.max(0, pump) * 0.55);
+        g.rotation.z = side * (0.35 + pump * 0.35);
+      } else if (sixSevening) {
+        const alt = Math.sin(t * 10) * side;
+        g.rotation.y = -side * (0.55 + Math.max(0, alt) * 0.4);
+        g.rotation.z = side * (0.45 + alt * 0.45);
+      } else {
+        g.rotation.y = -side * spread;
+        g.rotation.z = side * lift;
+      }
     }
     // Asleep it sinks onto the branch and its belly fluff drapes over the front.
     const by = lerp(0.22, -0.15, sl);
@@ -555,8 +896,8 @@ export class BirdModel {
     this.neck.rotation.x = this.headPitch.x * (1 - sl) + sl * 0.55; // chin down on the branch
     this.neck.rotation.z = this.headRoll.x * (1 - sl) + sl * 0.08 * p.sleepDir;
 
-    this.tailPivot.rotation.x = lerp(this.tail.x, -0.05, sl);
-    this.tailPivot.rotation.y = p.tailYaw + shake * 1.6;
+    this.tailPivot.rotation.x = lerp(this.tail.x + (wagging ? Math.cos(t * 22) * 0.22 : 0), -0.05, sl);
+    this.tailPivot.rotation.y = p.tailYaw + shake * 1.6 + (wagging ? Math.sin(t * 28) * 0.38 : 0) + (dancing ? Math.sin(t * 14) * 0.28 : 0);
     attach(this.tailPivot, 0.28, -0.4);
     // Lying down it stretches long; tuck the tail in a bit so it stays inside the frame.
     this.tailPivot.scale.set(1, 1, lerp(1, 0.62, sl));

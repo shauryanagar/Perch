@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
+import { UnlockWatcher } from "./UnlockModal";
 import { Wobble } from "./Wobble";
 
 const TABS = ["study", "library", "stats"] as const;
@@ -37,11 +38,20 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const activeTab: Tab | null =
-    pathname === "/archive" ? null : pathname === "/library" ? "library" : tab === "stats" ? "stats" : "study";
+    pathname === "/archive"
+      ? null
+      : pathname === "/library"
+        ? "library"
+        : pathname === "/stats"
+          ? "stats"
+          : tab === "stats"
+            ? "stats"
+            : "study";
   const pickTab = (t: Tab) => {
     setTab(t);
     if (t === "study" && pathname !== "/study") router.push("/study");
     if (t === "library" && pathname !== "/library") router.push("/library");
+    if (t === "stats" && pathname !== "/stats") router.push("/stats");
   };
   return (
     <div className={`shell ${bottomBar ? "" : "no-bottombar"} ${className}`}>
@@ -62,6 +72,7 @@ export function AppShell({
           <Tabs tab={activeTab} onChange={pickTab} where="bottom" />
         </nav>
       )}
+      <UnlockWatcher />
     </div>
   );
 }

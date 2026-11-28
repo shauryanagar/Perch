@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { increment, onValue, ref, set, update } from "firebase/database";
+import { get, increment, onValue, ref, set, update } from "firebase/database";
 import { fbDb } from "@/lib/firebase/app";
 import type { User } from "@/lib/auth/types";
+import type { EmoteId, HatId, LowerId } from "@/lib/bird3d/params";
 import { ARCHIVE_MS, dueEndMs } from "@/lib/dates";
 import { deleteBlob } from "./blobs";
 import { peek, rewatch, serverNow, useLoaded, usePath, usePaths } from "./live";
+import { recordStudyLog } from "./stats";
 import { MAX_BIRDS, type HungFile, type Presence, type Sitting, type Space } from "./types";
 
 /**
@@ -110,7 +112,7 @@ export async function stampFinishedSpace(s: Space, now = serverNow()) {
 
 const purgedIds = new Set<string>();
 /** Strictly verifies 30 full days have elapsed after finishing before deleting from RTDB. */
-export async function purgeExpiredSpace(s: Space, now = serverNow()) {
+export async function purgeExpiredSpace(s: Space, now = serverNow(), migrateToId?: string) {
   const fin = finishedAtOf(s);
   const exp = expiresAtOf(s);
   if (exp - fin < ARCHIVE_MS || now < exp) return;
@@ -126,6 +128,17 @@ export async function purgeExpiredSpace(s: Space, now = serverNow()) {
         ...(s.finishedAt == null ? { [`${P.space(s.id)}/finishedAt`]: safeFin } : {}),
         ...(s.expiresAt == null ? { [`${P.space(s.id)}/expiresAt`]: safeExp } : {}),
       });
+    }
+    // If this branch was spun off into a still-living branch, carry its hung-up files forward before deletion.
+    if (migrateToId) {
+      const filesSnap = await get(ref(fbDb(), P.files(s.id)));
+      const oldFiles = (filesSnap.val() as Record<string, HungFile> | null) ?? {};
+      for (const f of Object.values(oldFiles)) {
+        const blobSnap = await get(ref(fbDb(), `blobs/${s.id}/${f.blob}`));
+        const blobVal = blobSnap.val();
+        if (blobVal) await set(ref(fbDb(), `blobs/${migrateToId}/${f.blob}`), blobVal);
+        await set(ref(fbDb(), `${P.files(migrateToId)}/${f.id}`), f);
+      }
     }
     const children: Record<string, null> = {
       [P.presence(s.id)]: null,
@@ -228,10 +241,59 @@ export function useAllSpaces(uid: string | undefined): Space[] {
   );
   useEffect(() => {
     for (const s of list) {
-      if (isExpiredSpace(s, now)) purgeExpiredSpace(s, now);
+      if (!isExpiredSpace(s, now)) continue;
+      // Walk forward if a descendant exists so migrated files land on a living branch.
+      const living = new Map(list.filter((x) => !isExpiredSpace(x, now)).map((x) => [x.spunFrom ?? "", x]));
+      let target = living.get(s.id);
+      if (!target) {
+        const seen = new Set<string>([s.id]);
+        let cur: Space | undefined = list.find((x) => x.spunFrom === s.id);
+        while (cur && !seen.has(cur.id)) {
+          seen.add(cur.id);
+          if (!isExpiredSpace(cur, now)) {
+            target = cur;
+            break;
+          }
+          cur = list.find((x) => x.spunFrom === cur!.id);
+        }
+      }
+      purgeExpiredSpace(s, now, target?.id);
     }
   }, [list, now]);
   return useMemo(() => list.filter((s) => !isExpiredSpace(s, now)), [list, now]);
+}
+
+/**
+ * Collapses spun-off branches into one Library branch renamed to the newest head,
+ * carrying earlier hung-up files/boards along. Active branches first, then archived.
+ */
+export function buildLibraryBranches(spaces: Space[], now = serverNow()): { head: Space; lineage: Space[] }[] {
+  const byId = new Map(spaces.map((s) => [s.id, s]));
+  const hasChild = new Set<string>();
+  for (const s of spaces) if (s.spunFrom && byId.has(s.spunFrom)) hasChild.add(s.spunFrom);
+
+  const heads = spaces.filter((s) => !hasChild.has(s.id));
+  heads.sort((a, b) => {
+    const fa = isFinishedSpace(a, now);
+    const fb = isFinishedSpace(b, now);
+    if (fa !== fb) return fa ? 1 : -1;
+    if (!fa) return a.due.localeCompare(b.due) || a.createdAt - b.createdAt;
+    return finishedAtOf(b) - finishedAtOf(a) || b.createdAt - a.createdAt;
+  });
+
+  return heads.map((head) => {
+    const lineage: Space[] = [head];
+    const seen = new Set<string>([head.id]);
+    let cur = head;
+    while (cur.spunFrom && !seen.has(cur.spunFrom)) {
+      const parent = byId.get(cur.spunFrom);
+      if (!parent) break;
+      seen.add(parent.id);
+      lineage.push(parent);
+      cur = parent;
+    }
+    return { head, lineage };
+  });
 }
 
 /** Active (unfinished, non-expired) spaces, soonest deadline first. */
@@ -297,8 +359,29 @@ function wantUser(uid: string) {
   onValue(
     ref(fbDb(), `users/${uid}`),
     (snap) => {
-      const v = snap.val() as { name?: string; color?: string; createdAt?: number } | null;
-      people.map = { ...people.map, [uid]: { uid, email: "", name: v?.name, color: v?.color, createdAt: v?.createdAt ?? 0 } };
+      const v = snap.val() as {
+        name?: string;
+        color?: string;
+        hat?: HatId;
+        lower?: LowerId;
+        emote?: EmoteId;
+        dailyGoalMinutes?: number;
+        createdAt?: number;
+      } | null;
+      people.map = {
+        ...people.map,
+        [uid]: {
+          uid,
+          email: "",
+          name: v?.name,
+          color: v?.color,
+          hat: v?.hat,
+          lower: v?.lower,
+          emote: v?.emote,
+          dailyGoalMinutes: v?.dailyGoalMinutes,
+          createdAt: v?.createdAt ?? 0,
+        },
+      };
       people.subs.forEach((l) => l());
     },
     () => people.wanted.delete(uid),
@@ -359,6 +442,7 @@ export function flyOff(spaceId: string, uid: string, at = serverNow()): Sitting 
     [`sessions/${spaceId}/${ended.id}`]: ended,
     ...(delta ? { [`${P.totals(spaceId)}/${uid}`]: increment(delta) } : {}),
   });
+  recordStudyLog(ended);
   return ended;
 }
 
@@ -408,6 +492,18 @@ export const readPresence = (spaceId: string) => peek<PresenceMap>(P.presence(sp
 export const presencePath = P.presence;
 
 export const useTotals = (spaceId: string | undefined) => usePath<Totals>(spaceId ? P.totals(spaceId) : null, NO_TOTALS);
+
+/** Totals grouped by spaceId: { spaceId: { uid: ms } }. */
+export function useTotalsMap(spaceIds: string[]): Record<string, Totals> {
+  const key = spaceIds.join(",");
+  const paths = useMemo(() => (key ? key.split(",").map(P.totals) : []), [key]);
+  const raw = usePaths<Totals>(paths);
+  return useMemo(() => {
+    const out: Record<string, Totals> = {};
+    for (const [p, t] of Object.entries(raw)) out[p.slice("totals/".length)] = t;
+    return out;
+  }, [raw]);
+}
 
 /** Totals across many spaces at once (the "Everyone" leaderboard). */
 export function useTotalsAcross(spaceIds: string[]): Totals {
@@ -483,4 +579,4 @@ export function takeDown(spaceId: string, fileId: string) {
 
 // ───────────── whiteboard ─────────────
 
-export { readBoard, resetBoard, updateBoard, useBoard } from "./board";
+export { readBoard, resetBoard, updateBoard, useBoard, useBoardsAcross } from "./board";

@@ -96,7 +96,7 @@ export function SessionOver({
             {(seat) =>
               birds.map((uid, i) => (
                 <div key={uid} style={seat(0.3 + i * 0.24)}>
-                  <Bird id={uid} name={people[uid]?.name ?? "someone"} color={people[uid]?.color} />
+                  <Bird id={uid} name={people[uid]?.name ?? "someone"} color={people[uid]?.color} hat={people[uid]?.hat} lower={people[uid]?.lower} />
                 </div>
               ))
             }

@@ -79,6 +79,9 @@ export function Reader({
   const mine = useRef<string[]>([]);
   const [aside, setAside] = useState<string | null>(null);
   const [deckMode, setDeckMode] = useState<"cram" | "list">("cram");
+  const [big, setBig] = useState(false);
+  const modalRef = useRef<HTMLDivElement>(null);
+  const prevBig = useRef(big);
   const [zoom, setZoom] = useState(1);
   const body = useRef<HTMLDivElement>(null);
   /** Where a zoom should stay put: a point in the reader body, and the zoom it started from. */
@@ -180,6 +183,29 @@ export function Reader({
     };
   }, [onClose, snipping, tool, isPdf, zoomTo]);
 
+  // Rigid, taut spring pulse when expanding or collapsing the reader window.
+  useEffect(() => {
+    if (prevBig.current === big) return;
+    prevBig.current = big;
+    const el = modalRef.current;
+    if (!el || dock || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const frames = big
+      ? [
+          { transform: "scale(0.984, 0.99)" },
+          { transform: "scale(1.012, 1.006)", offset: 0.45 },
+          { transform: "scale(0.997, 0.999)", offset: 0.78 },
+          { transform: "scale(1, 1)" },
+        ]
+      : [
+          { transform: "scale(1.008, 1.004)" },
+          { transform: "scale(0.988, 0.992)", offset: 0.45 },
+          { transform: "scale(1.003, 1.001)", offset: 0.78 },
+          { transform: "scale(1, 1)" },
+        ];
+    const anim = el.animate(frames, { duration: 310, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    return () => anim.cancel();
+  }, [big, dock]);
+
   const say = (t: string) => {
     setAside(t);
     setTimeout(() => setAside(null), 2000);
@@ -247,7 +273,14 @@ export function Reader({
 
   return (
     <div className={`reader-scrim ${dock ? "is-docked" : ""}`} onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`reader ${dock ? "is-docked" : ""}`} role="dialog" aria-modal="true" aria-label={file.name}>
+      <div
+        ref={modalRef}
+        className={`reader ${dock ? "is-docked" : big ? "is-big" : ""}`}
+        style={!dock && big ? { width: "min(1760px, 100%)", height: "100%" } : undefined}
+        role="dialog"
+        aria-modal="true"
+        aria-label={file.name}
+      >
         <header className="reader-head">
           <div className="reader-name">
             <h2>{file.name}</h2>
@@ -317,6 +350,11 @@ export function Reader({
                 Take it down
               </button>
             )}
+            {!dock && (
+              <Chip seedKey="rd:big" on={big} className="reader-big-toggle" onClick={() => setBig((v) => !v)}>
+                {big ? "Smaller" : "Open big"}
+              </Chip>
+            )}
             <Chip seedKey="rd:close" on onClick={onClose} refEl={closeRef}>
               Close
             </Chip>
@@ -359,7 +397,7 @@ export function Reader({
         <div ref={body} className={`reader-body ${snipping ? "is-snipping" : ""} ${tool ? "is-marking" : ""} ${isPdf ? "is-pdf" : ""}`}>
           {missing && <p className="reader-missing">This one only lives in the browser it was hung up from. (Test mode.)</p>}
           {blob && file.kind === "pdf" && (
-            <PdfPages blob={blob} zoom={zoom} snipping={snipping} onSnip={onSnip} marks={marks} tool={tool} onMark={onMark} onErase={onErase} />
+            <PdfPages blob={blob} zoom={zoom} pageMax={big ? 1160 : 820} snipping={snipping} onSnip={onSnip} marks={marks} tool={tool} onMark={onMark} onErase={onErase} />
           )}
           {blob && file.kind === "image" && <ImagePage blob={blob} snipping={snipping} onSnip={onSnip} />}
           {blob && file.kind === "text" && <TextPage blob={blob} />}
@@ -389,23 +427,23 @@ type InkProps = {
   onErase: (id: string) => void;
 };
 
-type PageProps = { zoom: number; snipping: boolean; onSnip: (b: Blob) => void } & InkProps;
+type PageProps = { zoom: number; pageMax: number; snipping: boolean; onSnip: (b: Blob) => void } & InkProps;
 
 /** A link on a page, in fractions of the page, so it's in the right place at any zoom. */
 type PageLink = { x: number; y: number; w: number; h: number; dest?: unknown; url?: string };
 
-function PdfPages({ blob, zoom, snipping, onSnip, ...ink }: { blob: Blob } & PageProps) {
+function PdfPages({ blob, zoom, pageMax, snipping, onSnip, ...ink }: { blob: Blob } & PageProps) {
   const [doc, setDoc] = useState<PdfDoc | null>(null);
   const [err, setErr] = useState(false);
   const top = useRef<HTMLDivElement>(null);
   /** Where you were before following a link, to get back to. */
   const [back, setBack] = useState<{ left: number; top: number; zoom: number; page: number } | null>(null);
   // Pages are redrawn sharp once the zoom stops moving; mid-pinch the old drawing just stretches.
-  const [sharp, setSharp] = useState(zoom);
+  const [sharp, setSharp] = useState(`${zoom}:${pageMax}`);
   useEffect(() => {
-    const t = setTimeout(() => setSharp(zoom), 160);
+    const t = setTimeout(() => setSharp(`${zoom}:${pageMax}`), 160);
     return () => clearTimeout(t);
-  }, [zoom]);
+  }, [zoom, pageMax]);
 
   useEffect(() => {
     let alive = true;
@@ -490,6 +528,7 @@ function PdfPages({ blob, zoom, snipping, onSnip, ...ink }: { blob: Blob } & Pag
           doc={doc}
           n={i + 1}
           zoom={zoom}
+          pageMax={pageMax}
           sharp={sharp}
           snipping={snipping}
           onSnip={onSnip}
@@ -509,6 +548,7 @@ function PdfPage({
   doc,
   n,
   zoom,
+  pageMax,
   sharp,
   snipping,
   onSnip,
@@ -517,7 +557,7 @@ function PdfPage({
   tool,
   onMark,
   onErase,
-}: { doc: PdfDoc; n: number; sharp: number; onJump: (dest: unknown) => void } & PageProps) {
+}: { doc: PdfDoc; n: number; sharp: string; onJump: (dest: unknown) => void } & PageProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [aspect, setAspect] = useState(1.294); // US letter until we know
@@ -613,7 +653,7 @@ function PdfPage({
   );
 
   return (
-    <div ref={wrap} data-page={n} className="reader-page" style={{ aspectRatio: `1 / ${aspect}`, width: `calc(min(820px, 100%) * ${zoom})` }}>
+    <div ref={wrap} data-page={n} className="reader-page" style={{ aspectRatio: `1 / ${aspect}`, width: `calc(min(${pageMax}px, 100%) * ${zoom})` }}>
       <canvas ref={canvas} aria-label={`Page ${n}`} />
       <InkLayer n={n} near={near} marks={marks} tool={snipping ? null : tool} onMark={onMark} onErase={onErase} />
       {/* Links sit on top unless you're drawing or snipping. */}
@@ -868,16 +908,18 @@ function Chip({
   on,
   onClick,
   refEl,
+  className = "",
   children,
 }: {
   seedKey: string;
   on: boolean;
   onClick: () => void;
   refEl?: React.Ref<HTMLButtonElement>;
+  className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <button ref={refEl} type="button" className={`chip ${on ? "is-on" : ""}`} onClick={onClick} aria-pressed={on}>
+    <button ref={refEl} type="button" className={`chip ${on ? "is-on" : ""} ${className}`} onClick={onClick} aria-pressed={on}>
       <Wobble seedKey={seedKey} fill={on ? "var(--ink)" : "#fff"} stroke="var(--ink)" strokeWidth={1.8} estWidth={110} />
       <span className="chip-label">{children}</span>
     </button>

@@ -28,6 +28,8 @@ import {
   useSpaces,
   useTotals,
 } from "@/lib/store/spaces";
+import type { EmoteId } from "@/lib/bird3d/params";
+import { channelFor, type Channel } from "@/lib/store/live";
 import { useChat, useChatRead, useChatReady } from "@/lib/store/chat";
 import { useVoice } from "@/lib/voice/useVoice";
 import { MAX_BIRDS, type HungFile, type Sitting } from "@/lib/store/types";
@@ -83,6 +85,8 @@ export function SpacePage({ id }: { id: string }) {
   const [bigDoc, setBigDoc] = useState(false);
   const [reading, setReading] = useState<HungFile | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+  const [remoteEmotes, setRemoteEmotes] = useState<Record<string, { emote: EmoteId; key: number }>>({});
+  const emoteChanRef = useRef<Channel | null>(null);
 
   useEffect(() => {
     if (ready && !hasProfile(user)) router.replace(`/?next=${encodeURIComponent(`/space/${id}`)}`);
@@ -137,7 +141,23 @@ export function SpacePage({ id }: { id: string }) {
     if (messages.some((m) => m.voice && m.by !== me && m.at > readAt)) setChatOpen(true);
   }, [sitting, chatReady, messages, readAt, me]);
 
-  const perch = useCallback(() => space && sit(space.id, me), [space, me]);
+  const fireBranchEmote = useCallback(
+    (targetUid: string, em?: EmoteId) => {
+      const emoteToPlay: EmoteId = em ?? (targetUid === me ? user?.emote : people[targetUid]?.emote) ?? "chirp";
+      setRemoteEmotes((prev) => ({
+        ...prev,
+        [targetUid]: { emote: emoteToPlay, key: performance.now() },
+      }));
+      emoteChanRef.current?.postMessage({ targetUid, emote: emoteToPlay });
+    },
+    [me, user?.emote, people],
+  );
+
+  const perch = useCallback(() => {
+    if (!space) return;
+    sit(space.id, me);
+    fireBranchEmote(me, user?.emote ?? "chirp");
+  }, [space, me, fireBranchEmote, user?.emote]);
   const leave = useCallback(() => {
     if (!space) return;
     const s = flyOff(space.id, me);
@@ -168,6 +188,27 @@ export function SpacePage({ id }: { id: string }) {
   }, [big]);
 
   const sitters = useMemo(() => (space ? sittersOf(space, presence, now) : []), [space, presence, now]);
+
+  // Real-time branch-wide emote sync: patting a bird or landing fires their equipped emote for everyone on the branch.
+  useEffect(() => {
+    if (!amMember || finished) return;
+    const chan = channelFor(`emote:${id}`);
+    emoteChanRef.current = chan;
+    if (chan) {
+      chan.onmessage = (e) => {
+        const msg = e.data as { targetUid?: string; emote?: EmoteId } | null;
+        if (!msg?.targetUid || !msg.emote) return;
+        setRemoteEmotes((prev) => ({
+          ...prev,
+          [msg.targetUid!]: { emote: msg.emote!, key: performance.now() },
+        }));
+      };
+    }
+    return () => {
+      emoteChanRef.current = null;
+      chan?.close();
+    };
+  }, [amMember, finished, id]);
 
   if (!ready || !hasProfile(user)) return null;
 
@@ -206,6 +247,9 @@ export function SpacePage({ id }: { id: string }) {
       uid,
       name: people[uid]?.name ?? "someone",
       color: people[uid]?.color,
+      hat: people[uid]?.hat,
+      lower: people[uid]?.lower,
+      emote: uid === me ? user?.emote : people[uid]?.emote,
       asleep: p.asleep,
       ...(sitting
         ? // Just who it is. Points live in the points list; repeating them under every bird is noise.
@@ -241,6 +285,9 @@ export function SpacePage({ id }: { id: string }) {
         name: people[uid]?.name ?? "someone",
         label: nameOf(uid),
         color: people[uid]?.color,
+        hat: people[uid]?.hat,
+        lower: people[uid]?.lower,
+        emote: uid === me ? user?.emote : people[uid]?.emote,
         points: Math.floor((totals[uid] ?? 0) / 60_000),
       }));
 
@@ -414,6 +461,8 @@ export function SpacePage({ id }: { id: string }) {
             seedKey={`space:${space.id}`}
             className="sit-branch"
             birds={birds}
+            remoteEmotes={remoteEmotes}
+            onPatBird={(uid) => fireBranchEmote(uid)}
             seats={Math.min(room, 1)}
             onSeat={invite}
             wide={{ start: 0.42, step: 0.11 }}
@@ -517,6 +566,8 @@ export function SpacePage({ id }: { id: string }) {
           seedKey={`space:${space.id}`}
           className="sp-branch"
           birds={birds}
+          remoteEmotes={remoteEmotes}
+          onPatBird={(uid) => fireBranchEmote(uid)}
           seats={Math.min(room, sitters.length ? 2 : 3)}
           onSeat={invite}
           wide={{ start: 0.14, step: 0.13 }}

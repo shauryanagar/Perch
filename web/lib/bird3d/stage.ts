@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { BirdModel, type BirdEvents, type BirdState } from "./model";
-import { BOX_BELOW, BOX_H, BOX_W, type BirdParams } from "./params";
+import { BOX_BELOW, BOX_H, BOX_W, type BirdParams, type EmoteId, type HatId, type LowerId } from "./params";
 
 /**
  * One WebGL context for every bird on the page.
@@ -38,6 +38,9 @@ const MAX_RENDER_SCALE = 4;
 export type BirdHandle = {
   setState(s: BirdState): void;
   setAccent(hex?: string): void;
+  setHat(hat?: HatId): void;
+  setLower(lower?: LowerId): void;
+  playEmote(emote: EmoteId): void;
   flap(seconds?: number): void;
   land(): void;
   pat(dx?: number, dy?: number): void;
@@ -168,6 +171,18 @@ class Stage {
       },
       setAccent: (hex) => {
         model.setAccent(hex);
+        this.kick();
+      },
+      setHat: (hat) => {
+        model.setHat(hat);
+        this.kick();
+      },
+      setLower: (lower) => {
+        model.setLower(lower);
+        this.kick();
+      },
+      playEmote: (emote) => {
+        model.playEmote(emote);
         this.kick();
       },
       flap: (seconds) => {

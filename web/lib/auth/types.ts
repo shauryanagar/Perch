@@ -1,3 +1,5 @@
+import type { EmoteId, HatId, LowerId } from "@/lib/bird3d/params";
+
 /**
  * The shape an auth backend fills in (lib/auth/firebase.ts is the one in use).
  * Screens only ever talk to this interface.
@@ -11,7 +13,22 @@ export type User = {
   name?: string;
   /** Identity colour: the stripe down your bird's tail. */
   color?: string;
+  /** Equipped head accessory. */
+  hat?: HatId;
+  /** Equipped neck/body accessory. */
+  lower?: LowerId;
+  /** Preferred pat/preview emote. */
+  emote?: EmoteId;
+  /** Daily study goal in minutes (default 45). */
+  dailyGoalMinutes?: number;
   createdAt: number;
+};
+
+export type UserPrefs = {
+  hat?: HatId;
+  lower?: LowerId;
+  emote?: EmoteId;
+  dailyGoalMinutes?: number;
 };
 
 /** Signed up and named their bird; otherwise onboarding isn't finished. */
@@ -34,6 +51,7 @@ export interface AuthBackend {
   /** The signed-in user, if any (restored from the last session). */
   current(): Promise<User | null>;
   saveProfile(uid: string, profile: { name: string; color: string }): Promise<User>;
+  updatePrefs(uid: string, prefs: UserPrefs): Promise<User>;
   /** Signed out (or in as someone else) behind the app's back: a token expired, say. */
   onChange(cb: (u: User | null) => void): () => void;
 }

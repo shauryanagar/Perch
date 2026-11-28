@@ -19,6 +19,18 @@
         "color": {
           ".validate": "newData.isString() && newData.val().length <= 9"
         },
+        "hat": {
+          ".validate": "newData.isString() && newData.val().length <= 24"
+        },
+        "lower": {
+          ".validate": "newData.isString() && newData.val().length <= 24"
+        },
+        "emote": {
+          ".validate": "newData.isString() && newData.val().length <= 24"
+        },
+        "dailyGoalMinutes": {
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 720"
+        },
         "$other": {
           ".validate": false
         }
@@ -156,6 +168,37 @@
       "$sid": {
         ".read": "auth != null && root.child('spaces').child($sid).child('members').child(auth.uid).exists()",
         ".write": "auth != null && root.child('spaces').child($sid).child('members').child(auth.uid).exists()"
+      }
+    },
+    "studyStats": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "sessions": {
+          "$sid": {
+            ".validate": "newData.hasChildren(['id', 'branchId', 'startedAt', 'endedAt', 'durationSec']) && newData.child('startedAt').isNumber() && newData.child('endedAt').isNumber() && newData.child('durationSec').isNumber()"
+          }
+        },
+        "daily": {
+          "$day": {
+            ".validate": "newData.hasChildren(['minutes', 'sessions']) && newData.child('minutes').isNumber() && newData.child('sessions').isNumber()"
+          }
+        },
+        "meta": {
+          "backfilledAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "backfilledSpaceMs": {
+            "$sid": {
+              ".validate": "newData.isNumber()"
+            }
+          },
+          "seenUnlocks": {
+            "$k": {
+              ".validate": "newData.isBoolean()"
+            }
+          }
+        }
       }
     }
   }

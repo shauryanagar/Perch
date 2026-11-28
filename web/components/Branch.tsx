@@ -53,7 +53,7 @@ export function Branch({ space }: { space: BranchView }) {
         <div className="perchers">
           {space.sitters.map((s) => (
             <div key={s.id} className="percher" style={sitAt(s.x, s.xNarrow)}>
-              <Bird id={s.id} name={s.name} state={s.state} color={s.color} />
+              <Bird id={s.id} name={s.name} state={s.state} color={s.color} hat={s.hat} lower={s.lower} />
             </div>
           ))}
           {space.openSeatX !== undefined && (

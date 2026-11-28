@@ -2,7 +2,8 @@ import { FirebaseError } from "firebase/app";
 import { createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, type User as FbUser } from "firebase/auth";
 import { get, ref, set, update } from "firebase/database";
 import { authReady, fbAuth, fbDb, rememberSignIn, signOutTab } from "@/lib/firebase/app";
-import { AuthError, type AuthBackend, type User } from "./types";
+import type { EmoteId, HatId, LowerId } from "@/lib/bird3d/params";
+import { AuthError, type AuthBackend, type User, type UserPrefs } from "./types";
 
 /**
  * Firebase Auth (email + password) for who you are, and users/{uid} in the
@@ -19,8 +20,26 @@ const emailKey = (email: string) => email.toLowerCase().replace(/\./g, ",");
 
 async function profile(u: FbUser): Promise<User> {
   const snap = await get(ref(fbDb(), `users/${u.uid}`));
-  const v = (snap.val() ?? {}) as { name?: string; color?: string; createdAt?: number };
-  return { uid: u.uid, email: u.email ?? "", name: v.name, color: v.color, createdAt: v.createdAt ?? Date.now() };
+  const v = (snap.val() ?? {}) as {
+    name?: string;
+    color?: string;
+    hat?: HatId;
+    lower?: LowerId;
+    emote?: EmoteId;
+    dailyGoalMinutes?: number;
+    createdAt?: number;
+  };
+  return {
+    uid: u.uid,
+    email: u.email ?? "",
+    name: v.name,
+    color: v.color,
+    hat: v.hat,
+    lower: v.lower,
+    emote: v.emote,
+    dailyGoalMinutes: v.dailyGoalMinutes,
+    createdAt: v.createdAt ?? Date.now(),
+  };
 }
 
 function fail(err: unknown): never {
@@ -89,6 +108,18 @@ export const firebaseBackend: AuthBackend = {
     const u = fbAuth().currentUser;
     if (!u || u.uid !== uid) throw new AuthError("no-account");
     await update(ref(fbDb(), `users/${uid}`), { name: p.name, color: p.color });
+    return profile(u);
+  },
+
+  async updatePrefs(uid, prefs: UserPrefs) {
+    const u = fbAuth().currentUser;
+    if (!u || u.uid !== uid) throw new AuthError("no-account");
+    const patch: Record<string, unknown> = {};
+    if (prefs.hat !== undefined) patch.hat = prefs.hat;
+    if (prefs.lower !== undefined) patch.lower = prefs.lower;
+    if (prefs.emote !== undefined) patch.emote = prefs.emote;
+    if (prefs.dailyGoalMinutes !== undefined) patch.dailyGoalMinutes = prefs.dailyGoalMinutes;
+    if (Object.keys(patch).length) await update(ref(fbDb(), `users/${uid}`), patch);
     return profile(u);
   },
 
