@@ -47,7 +47,16 @@ export const hasProfile = (u: User | null): u is User & { name: string; color: s
 export const hasCompletedOnboarding = (u: User | null): u is User & { name: string; color: string } =>
   hasProfile(u) && u.onboardingCompleted !== false;
 
-export type AuthErrorCode = "wrong-password" | "email-taken" | "no-account" | "weak-password";
+export type AuthErrorCode =
+  | "wrong-password"
+  | "email-taken"
+  | "no-account"
+  | "weak-password"
+  | "popup-closed"
+  | "popup-blocked"
+  | "google-disabled"
+  | "unauthorized-domain"
+  | "different-credential";
 
 export class AuthError extends Error {
   constructor(public code: AuthErrorCode) {
@@ -60,6 +69,7 @@ export interface AuthBackend {
   exists(email: string): Promise<boolean>;
   signIn(email: string, password: string): Promise<User>;
   signUp(email: string, password: string): Promise<User>;
+  signInWithGoogle(): Promise<User>;
   signOut(): Promise<void>;
   /** The signed-in user, if any (restored from the last session). */
   current(): Promise<User | null>;

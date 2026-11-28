@@ -1,5 +1,13 @@
 import { FirebaseError } from "firebase/app";
-import { createUserWithEmailAndPassword, onAuthStateChanged, sendEmailVerification, signInWithEmailAndPassword, type User as FbUser } from "firebase/auth";
+import {
+  GoogleAuthProvider,
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendEmailVerification,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  type User as FbUser,
+} from "firebase/auth";
 import { get, ref, set, update } from "firebase/database";
 import { authReady, fbAuth, fbDb, rememberSignIn, signOutTab } from "@/lib/firebase/app";
 import type { EmoteId, HatId, LowerId } from "@/lib/bird3d/params";
@@ -80,6 +88,12 @@ function fail(err: unknown): never {
   if (code === "auth/user-not-found") throw new AuthError("no-account");
   if (code === "auth/email-already-in-use") throw new AuthError("email-taken");
   if (code === "auth/weak-password") throw new AuthError("weak-password");
+  if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") throw new AuthError("popup-closed");
+  if (code === "auth/popup-blocked") throw new AuthError("popup-blocked");
+  if (code === "auth/operation-not-allowed") throw new AuthError("google-disabled");
+  if (code === "auth/unauthorized-domain") throw new AuthError("unauthorized-domain");
+  if (code === "auth/account-exists-with-different-credential") throw new AuthError("different-credential");
+  console.error("Firebase auth error:", err);
   throw err;
 }
 
@@ -128,6 +142,25 @@ export const firebaseBackend: AuthBackend = {
         verificationRequiredNow: verify.requireOnEntry,
         createdAt,
       };
+    } catch (err) {
+      fail(err);
+    }
+  },
+
+  async signInWithGoogle() {
+    try {
+      const provider = new GoogleAuthProvider();
+      const { user } = await signInWithPopup(fbAuth(), provider);
+      const existing = await get(ref(fbDb(), `users/${user.uid}`)).catch(() => null);
+      if (!existing?.exists()) {
+        const createdAt = Date.now();
+        await set(ref(fbDb(), `users/${user.uid}`), { createdAt });
+        writeLocalOnboarding(user.uid, false);
+        update(ref(fbDb(), `users/${user.uid}`), { onboardingCompleted: false }).catch(() => {});
+        if (user.email) await set(ref(fbDb(), `emails/${emailKey(user.email)}`), true).catch(() => {});
+      }
+      await rememberSignIn();
+      return await profile(user);
     } catch (err) {
       fail(err);
     }

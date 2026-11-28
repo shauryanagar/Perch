@@ -16,6 +16,7 @@ type AuthState = {
   exists: AuthBackend["exists"];
   signIn: AuthBackend["signIn"];
   signUp: AuthBackend["signUp"];
+  signInWithGoogle: AuthBackend["signInWithGoogle"];
   signOut: () => Promise<void>;
   saveProfile: (profile: { name: string; color: string }) => Promise<User>;
   updatePrefs: (prefs: UserPrefs) => Promise<User>;
@@ -128,6 +129,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return u;
   }, []);
 
+  const signInWithGoogle = useCallback(async () => {
+    const u = await backend.signInWithGoogle();
+    setUser(u);
+    return u;
+  }, []);
+
   const signOut = useCallback(async () => {
     await backend.signOut();
     setVerifyReason(null);
@@ -174,12 +181,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       exists: backend.exists,
       signIn,
       signUp,
+      signInWithGoogle,
       signOut,
       saveProfile,
       updatePrefs,
       requireVerifiedForUpload,
     }),
-    [ready, user, signIn, signUp, signOut, saveProfile, updatePrefs, requireVerifiedForUpload],
+    [ready, user, signIn, signUp, signInWithGoogle, signOut, saveProfile, updatePrefs, requireVerifiedForUpload],
   );
 
   return (

@@ -1,4 +1,4 @@
 {
   "database": { "rules": "database.rules.json" },
-  "auth": { "providers": { "emailPassword": true } }
+  "auth": { "providers": { "emailPassword": true, "google": true } }
 }

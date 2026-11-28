@@ -1,6 +1,7 @@
 import { getApps, initializeApp, type FirebaseApp } from "firebase/app";
 import {
   browserLocalPersistence,
+  browserPopupRedirectResolver,
   browserSessionPersistence,
   indexedDBLocalPersistence,
   initializeAuth,
@@ -46,7 +47,10 @@ const fbApp = () => (app ??= getApps().find((a) => a.name === "[DEFAULT]") ?? in
 
 export function fbAuth(): Auth {
   if (tabAuth) return tabAuth;
-  tabAuth = initializeAuth(fbApp(), { persistence: [browserSessionPersistence] });
+  tabAuth = initializeAuth(fbApp(), {
+    persistence: [browserSessionPersistence],
+    popupRedirectResolver: browserPopupRedirectResolver,
+  });
   return tabAuth;
 }
 

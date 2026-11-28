@@ -97,6 +97,37 @@ export function Onboarding() {
     }
   };
 
+  const submitGoogle = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      const u = await auth.signInWithGoogle();
+      if (isInviteFlow) {
+        if (hasProfile(u)) router.replace(next);
+        else go("intro");
+      } else {
+        if (hasCompletedOnboarding(u)) router.replace(next);
+        else go("beats");
+      }
+    } catch (err) {
+      const code = err instanceof AuthError ? err.code : null;
+      if (code === "popup-closed") return;
+      setError(
+        code === "popup-blocked"
+          ? "Your browser blocked the pop-up. Allow pop-ups and try again?"
+          : code === "google-disabled"
+            ? "Google sign-in isn't enabled in Firebase yet."
+            : code === "unauthorized-domain"
+              ? "This domain isn't authorized for Google sign-in."
+              : code === "different-credential"
+                ? "You've been here before with a password. Enter your email above."
+                : "Something went sideways. Try again?",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // ── password / create ──
   const submitPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -345,6 +376,21 @@ export function Onboarding() {
               </p>
               <PillButton seedKey="enter:email" estWidth={420} size="lg" className="onb-cta" disabled={busy}>
                 Enter
+              </PillButton>
+              <div className="onb-or" aria-hidden>
+                <span>or</span>
+              </div>
+              <PillButton
+                type="button"
+                seedKey="enter:google"
+                tone="outline"
+                estWidth={420}
+                size="lg"
+                className="onb-google"
+                disabled={busy}
+                onClick={submitGoogle}
+              >
+                Continue with Google
               </PillButton>
               <p className="onb-foot">(been here before? it asks for your password next)</p>
             </form>
