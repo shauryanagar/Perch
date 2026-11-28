@@ -124,6 +124,7 @@ export class BirdModel {
   private nextFlick: number;
   private chirpAt = -1;
   private squintUntil = 0;
+  private squeeUntil = 0;
   private determinedUntil = 0;
   private tailWagUntil = 0;
   private danceUntil = 0;
@@ -614,17 +615,24 @@ export class BirdModel {
     this.sleep.target = this.state === "sleeping" ? 1 : 0;
     if (this.state === "sleeping") this.setState("awake");
     if (emote === "chirp") {
-      this.chirpAt = this.time;
+      this.chirpAt = this.time + 1e-4;
+      this.squash.v += 5.2;
+      this.squintUntil = Math.max(this.squintUntil, this.time + 0.4);
+      this.rustle = Math.min(1.4, this.rustle + 0.65);
     } else if (emote === "squee") {
-      this.squintUntil = this.time + 1.3;
-      this.squash.v += 9.5;
-      this.puff.v += 2.8;
-      this.headPitch.v -= 3.5;
+      this.squeeUntil = this.time + 1.45;
+      this.squintUntil = this.time + 1.6;
+      this.tailWagUntil = this.time + 1.35;
+      this.squash.v += 13.0;
+      this.puff.v += 4.4;
+      this.rustle = Math.min(1.4, this.rustle + 1.25);
+      this.teeter.v += 2.6;
+      this.headPitch.v -= 4.5;
       this.headYaw.target = this.lookAtViewer();
-      this.headRoll.target = (this.p.headRoll >= 0 ? 1 : -1) * 0.26;
-      this.tail.v += 6.5;
-      this.flap(0.75);
-      this.nextLook = this.time + 1.4;
+      this.headRoll.target = (this.p.headRoll >= 0 ? 1 : -1) * 0.36;
+      this.tail.v += 7.5;
+      this.flap(0.95);
+      this.nextLook = this.time + 1.6;
     } else if (emote === "flutter") {
       this.flap(1.45);
       this.tailWagUntil = this.time + 1.5;
@@ -803,10 +811,10 @@ export class BirdModel {
         }
         // Each "chirp": squash down then spring up off the feet (the squash spring overshoots into a hop).
         if ((cPrev < 0 && c >= 0) || (cPrev < 0.2 && c >= 0.2)) {
-          this.squash.v += 3.4;
-          this.puff.v += 1.6;
-          this.tail.v += 3;
-          this.rustle = Math.min(1.4, this.rustle + 0.35);
+          this.squash.v += 4.2;
+          this.puff.v += 2.0;
+          this.tail.v += 3.5;
+          this.rustle = Math.min(1.4, this.rustle + 0.45);
         }
       } else if (c >= 0.5) {
         this.chirpAt = -1;
@@ -824,7 +832,8 @@ export class BirdModel {
     this.tail.step(dt);
     this.beak.step(dt);
     const determined = awake && t < this.determinedUntil;
-    this.eyeOpen.target = !awake ? 0.12 : t < this.blinkUntil ? 0.05 : t < this.squintUntil ? 0.14 : determined ? 0.65 : 1;
+    const squeeing = awake && t < this.squeeUntil;
+    this.eyeOpen.target = !awake ? 0.12 : t < this.blinkUntil ? 0.05 : squeeing ? 0.09 : t < this.squintUntil ? 0.14 : determined ? 0.65 : 1;
     this.eyeOpen.step(dt);
     for (const br of this.brows) br.visible = determined;
 
@@ -852,6 +861,10 @@ export class BirdModel {
       this.headRoll.target = sway * 0.25;
       this.hop.position.y += Math.abs(sway) * 0.08;
       this.hop.position.x = 0;
+    } else if (squeeing) {
+      const env = Math.min(1, (this.squeeUntil - t) / 0.55);
+      this.bodyPivot.rotation.z = Math.sin(t * 24) * 0.08 * env;
+      this.hop.position.x = 0;
     } else {
       this.bodyPivot.rotation.z = 0;
       this.hop.position.x = 0;
@@ -862,7 +875,7 @@ export class BirdModel {
     const breath = Math.sin((t + p.phase) * Math.PI * 2 * breathHz) * lerp(0.012, 0.022, sl);
 
     // Squash: compress on a pat, overshoot into a stretch that lifts the feet (the hop).
-    const s = Math.max(-0.4, Math.min(0.45, sq));
+    const s = Math.max(-0.48, Math.min(0.62, sq));
     const sy = (1 - 0.5 * s) * (1 + breath) * lerp(1, 0.66, sl);
     const sxz = (1 + 0.28 * s) * (1 + breath * 0.4);
     const bx = sxz * lerp(1, 1.06, sl);

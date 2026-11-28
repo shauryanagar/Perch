@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useAuth } from "@/lib/auth/context";
 import type { User } from "@/lib/auth/types";
 import { dueLabel } from "@/lib/dates";
 import { rng } from "@/lib/random";
@@ -293,6 +294,7 @@ function LibraryBranch({
   onOpenBoard: (s: Space) => void;
   onOpenFile: (s: Space, f: HungFile) => void;
 }) {
+  const { requireVerifiedForUpload } = useAuth();
   const input = useRef<HTMLInputElement>(null);
   const cardsRef = useRef<HTMLUListElement>(null);
   const lastScrollLeft = useRef(0);
@@ -360,6 +362,7 @@ function LibraryBranch({
 
   const add = async (f: File | undefined) => {
     if (!f || finished) return;
+    if (!requireVerifiedForUpload()) return;
     if (/\.apkg$/i.test(f.name)) setBusy(true);
     const res = await hangUpFile(head.id, f, me);
     setBusy(false);
@@ -452,7 +455,15 @@ function LibraryBranch({
 
           {canHang && (
             <li style={{ "--tilt": "0deg", "--drop": "0px" } as React.CSSProperties}>
-              <button type="button" className="lib-hang-card is-add" disabled={busy} onClick={() => input.current?.click()}>
+              <button
+                type="button"
+                className="lib-hang-card is-add"
+                disabled={busy}
+                onClick={() => {
+                  if (!requireVerifiedForUpload()) return;
+                  input.current?.click();
+                }}
+              >
                 <Wobble
                   seedKey={`lib-add:${head.id}`}
                   fill={drag ? "rgba(255,255,255,0.68)" : "rgba(255,255,255,0.36)"}

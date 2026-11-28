@@ -1,9 +1,10 @@
 import { FirebaseError } from "firebase/app";
-import { createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, type User as FbUser } from "firebase/auth";
+import { createUserWithEmailAndPassword, onAuthStateChanged, sendEmailVerification, signInWithEmailAndPassword, type User as FbUser } from "firebase/auth";
 import { get, ref, set, update } from "firebase/database";
 import { authReady, fbAuth, fbDb, rememberSignIn, signOutTab } from "@/lib/firebase/app";
 import type { EmoteId, HatId, LowerId } from "@/lib/bird3d/params";
 import { AuthError, type AuthBackend, type User, type UserPrefs } from "./types";
+import { readLocalVerifyStatus, recordNewSignUp, recordSignInCheck } from "./verification";
 
 /**
  * Firebase Auth (email + password) for who you are, and users/{uid} in the
@@ -55,6 +56,7 @@ async function profile(u: FbUser): Promise<User> {
   };
   const localOnb = readLocalOnboarding(u.uid);
   const onboardingCompleted = v.onboardingCompleted ?? localOnb;
+  const verify = readLocalVerifyStatus(u.uid, u.emailVerified);
   return {
     uid: u.uid,
     email: u.email ?? "",
@@ -65,6 +67,9 @@ async function profile(u: FbUser): Promise<User> {
     emote: v.emote,
     dailyGoalMinutes: v.dailyGoalMinutes,
     onboardingCompleted,
+    emailVerified: !verify.needsVerification,
+    needsVerification: verify.needsVerification,
+    verificationRequiredNow: verify.requireOnEntry,
     createdAt: v.createdAt ?? Date.now(),
   };
 }
@@ -94,6 +99,7 @@ export const firebaseBackend: AuthBackend = {
   async signIn(email, password) {
     try {
       const { user } = await signInWithEmailAndPassword(fbAuth(), email, password);
+      recordSignInCheck(user.uid, user.emailVerified);
       await rememberSignIn();
       return await profile(user);
     } catch (err) {
@@ -111,8 +117,17 @@ export const firebaseBackend: AuthBackend = {
       writeLocalOnboarding(user.uid, false);
       update(ref(fbDb(), `users/${user.uid}`), { onboardingCompleted: false }).catch(() => {});
       await set(ref(fbDb(), `emails/${emailKey(email)}`), true).catch(() => {});
+      const verify = recordNewSignUp(user.uid);
       await rememberSignIn();
-      return { uid: user.uid, email, onboardingCompleted: false, createdAt };
+      return {
+        uid: user.uid,
+        email,
+        onboardingCompleted: false,
+        emailVerified: !verify.needsVerification,
+        needsVerification: verify.needsVerification,
+        verificationRequiredNow: verify.requireOnEntry,
+        createdAt,
+      };
     } catch (err) {
       fail(err);
     }
@@ -165,6 +180,19 @@ export const firebaseBackend: AuthBackend = {
         }
       }
     }
+    return profile(u);
+  },
+
+  async sendVerification() {
+    const u = fbAuth().currentUser;
+    if (!u) throw new AuthError("no-account");
+    await sendEmailVerification(u);
+  },
+
+  async refreshVerification() {
+    const u = fbAuth().currentUser;
+    if (!u) return null;
+    await u.reload();
     return profile(u);
   },
 

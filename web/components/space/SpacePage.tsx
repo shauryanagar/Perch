@@ -538,9 +538,14 @@ export function SpacePage({ id }: { id: string }) {
                   estWidth={560}
                 />
                 <div className="sit-welcome-status-in">
-                  <p className="sit-welcome-copy">
-                    Send a friend this link if you want quiet company, a study session that&apos;s not boring, or an elaborate excuse to get their notes.
-                  </p>
+                  <div className="sit-welcome-copy">
+                    <p className="hand" style={{ margin: "0 0 2px", fontSize: 18, color: "var(--ink)" }}>
+                      it&apos;s nicer with someone else on the branch
+                    </p>
+                    <p style={{ margin: 0 }}>
+                      Perch gets way more fun with the right people around. Invite a friend you enjoy studying with, or just use it as an elaborate excuse to get their notes.
+                    </p>
+                  </div>
                   <PillButton seedKey={`welcome-bring:${space.id}`} tone="outline" estWidth={148} className="sit-welcome-bring" onClick={invite}>
                     Bring someone
                   </PillButton>

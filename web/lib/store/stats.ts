@@ -6,6 +6,7 @@ import { fbAuth, fbDb } from "@/lib/firebase/app";
 import type { EmoteId, HatId, LowerId } from "@/lib/bird3d/params";
 import { dueEndMs, isoDay, weekStart } from "@/lib/dates";
 import { useLoaded, usePath, usePaths } from "./live";
+import { isSitting } from "./spaces";
 import type { HungFile, Presence, Sitting, Space } from "./types";
 
 export type StudyLog = {
@@ -570,7 +571,7 @@ export function useStudyStats(
       // Overlay any active live sitting so today's bar & berries tick live.
       for (const sp of allSpaces) {
         const p = presenceOf[sp.id]?.[uid];
-        if (p?.since != null && now > p.since) {
+        if (isSitting(p, now) && now > p.since) {
           const slices = splitIntervalByDayAndHour(p.since, now);
           for (const [day, data] of Object.entries(slices)) {
             addToDay(day, Math.round(data.minutes), 1, data.hourBuckets);
@@ -690,7 +691,7 @@ export function useStudyStats(
     if ((!sat60Min || !pastMidnight) && uid) {
       for (const sp of allSpaces) {
         const p = presenceOf[sp.id]?.[uid];
-        if (p?.since != null) {
+        if (isSitting(p, now)) {
           if (now - p.since >= 60 * 60_000) sat60Min = true;
           if (!pastMidnight && overlapsAfterMidnight(p.since, now)) pastMidnight = true;
         }
@@ -725,9 +726,9 @@ export function useStudyStats(
         for (const sp of allSpaces) {
           const map = presenceOf[sp.id] ?? {};
           const myP = map[uid];
-          if (myP?.since == null) continue;
+          if (!isSitting(myP, now)) continue;
           for (const [otherUid, otherP] of Object.entries(map)) {
-            if (otherUid === uid || otherP.since == null) continue;
+            if (otherUid === uid || !isSitting(otherP, now)) continue;
             const ov = now - Math.max(myP.since, otherP.since);
             if (ov >= 5 * 60_000) {
               friend5m = true;

@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useAuth } from "@/lib/auth/context";
 import { keptAwake } from "@/lib/awake";
 import { hold } from "@/lib/store/live";
-import { HEARTBEAT_MS, heartbeat, presencePath, readPresence, reapStale, useSpaces } from "@/lib/store/spaces";
+import { HEARTBEAT_MS, heartbeat, isSitting, presencePath, readPresence, reapStale, useSpaces } from "@/lib/store/spaces";
 
 /**
  * Away this long (tab hidden, or no mouse, touch, scroll or keys) and your
@@ -38,12 +38,12 @@ export function Heartbeat() {
 
     const beat = () => {
       const now = Date.now();
+      reapStale(list);
       if (keptAwake() && !document.hidden) lastInput = now;
       asleep = (!!hiddenAt && now - hiddenAt >= NAP_MS) || now - lastInput >= NAP_MS;
       for (const id of list) {
-        if (readPresence(id)[me]?.since != null) heartbeat(id, me, asleep);
+        if (isSitting(readPresence(id)[me])) heartbeat(id, me, asleep);
       }
-      reapStale(list);
     };
     // Nod off right on the minute, not up to a heartbeat late.
     let nap: ReturnType<typeof setTimeout> | null = null;

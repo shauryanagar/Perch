@@ -23,6 +23,12 @@ export type User = {
   dailyGoalMinutes?: number;
   /** False for newly signed-up general users until they finish or skip onboarding. */
   onboardingCompleted?: boolean;
+  /** True for existing users or once Firebase emailVerified is true. */
+  emailVerified?: boolean;
+  /** True only for new users who have not verified their email yet. */
+  needsVerification?: boolean;
+  /** True when a new user did nothing and returned (second sign-up / sign-in). */
+  verificationRequiredNow?: boolean;
   createdAt: number;
 };
 
@@ -59,6 +65,8 @@ export interface AuthBackend {
   current(): Promise<User | null>;
   saveProfile(uid: string, profile: { name: string; color: string }): Promise<User>;
   updatePrefs(uid: string, prefs: UserPrefs): Promise<User>;
+  sendVerification(): Promise<void>;
+  refreshVerification(): Promise<User | null>;
   /** Signed out (or in as someone else) behind the app's back: a token expired, say. */
   onChange(cb: (u: User | null) => void): () => void;
 }

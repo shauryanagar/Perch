@@ -341,7 +341,7 @@ export function Onboarding() {
                 enterKeyHint="go"
               />
               <p id="email-hint" className={`onb-hint ${error ? "is-error" : ""}`} aria-live="polite">
-                {error ?? (isGoose(email) ? "From the 'loo? Bonus points. (they won't count)" : "Any email works. Bonus points if it ends in uwaterloo.ca.")}
+                {error ?? (isGoose(email) ? "Honk!" : "Any email works. Bonus points if it ends in uwaterloo.ca.")}
               </p>
               <PillButton seedKey="enter:email" estWidth={420} size="lg" className="onb-cta" disabled={busy}>
                 Enter

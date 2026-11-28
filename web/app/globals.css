@@ -6209,6 +6209,55 @@ body.no-scroll {
   gap: 8px;
 }
 
+.verify-scrim {
+  z-index: 50;
+}
+
+.verify-card-in {
+  padding: 6px 4px 2px;
+}
+
+.verify-title {
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.05;
+  font-weight: 400;
+  color: var(--ink);
+}
+
+.verify-copy {
+  margin: 10px 0 0;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.verify-note {
+  margin: 10px 0 0;
+  min-height: 20px;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
+.verify-actions {
+  margin-top: 18px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.verify-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
 .unlock-later {
   border: 0;
   background: transparent;

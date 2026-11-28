@@ -609,8 +609,6 @@ function TimeChart({
           </text>
         </svg>
       </div>
-
-      <p className="st-chart-footnote">Full bark bars met your {formatGoalPhrase(dailyGoal)} goal. Lighter bars were shorter sits.</p>
     </div>
   );
 }
@@ -1249,10 +1247,10 @@ function WeeklyPoints({
           </ol>
           <p className="points-foot hand">
             {everyoneRows.length <= 1
-              ? "One point a minute. Bring someone onto a branch to race."
+              ? "One point a minute for sitting here. Naps count. Barely."
               : above
                 ? `${gapPts} more ${gapPts === 1 ? "point" : "points"} to pass ${above.name}. That's ${gapPts} ${gapPts === 1 ? "minute" : "minutes"}.`
-                : "Leading your branches this week. One point a minute."}
+                : "Leading your branches this week. One point a minute for sitting here. Naps count. Barely."}
           </p>
         </>
       ) : (
@@ -1271,7 +1269,7 @@ function WeeklyPoints({
                   </li>
                 ))}
               </ol>
-              <p className="points-foot hand">Your time across branches this week. One point a minute.</p>
+              <p className="points-foot hand">One point a minute for sitting here. Naps count. Barely.</p>
             </>
           )}
         </>

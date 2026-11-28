@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useAuth } from "@/lib/auth/context";
 import type { User } from "@/lib/auth/types";
 import { tapeImage } from "@/lib/board/actions";
 import { HOME, baseScale, clampCam, pin, view, zoomAt, type Cam } from "@/lib/board/camera";
@@ -1008,10 +1009,12 @@ export function Whiteboard({
   }, [canNav, readOnly, variant, undo, editing, newBox, setCam]);
 
   // ── photos ──
+  const { requireVerifiedForUpload } = useAuth();
   const photoRef = useRef<HTMLInputElement>(null);
   const [aside, setAside] = useState<string | null>(null);
   const addPhoto = async (f: File | undefined) => {
     if (!f) return;
+    if (!requireVerifiedForUpload()) return;
     try {
       const id = await tapeImage(spaceId, f, me);
       undos.current.push({ kind: "add", id });
@@ -1087,7 +1090,14 @@ export function Whiteboard({
       <ToolChip on={tool === "move"} onClick={() => setTool((t) => (t === "move" ? "pen" : "move"))} seedKey="wb:move">
         Move
       </ToolChip>
-      <ToolChip on={false} onClick={() => photoRef.current?.click()} seedKey="wb:photo">
+      <ToolChip
+        on={false}
+        onClick={() => {
+          if (!requireVerifiedForUpload()) return;
+          photoRef.current?.click();
+        }}
+        seedKey="wb:photo"
+      >
         Add a photo
       </ToolChip>
       <input

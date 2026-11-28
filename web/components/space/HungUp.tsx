@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useAuth } from "@/lib/auth/context";
 import type { User } from "@/lib/auth/types";
 import { putBlob } from "@/lib/store/blobs";
 import { hangUp, newId } from "@/lib/store/spaces";
@@ -44,6 +45,7 @@ export function HungUp({
   canHang?: boolean;
   isFinished?: boolean;
 }) {
+  const { requireVerifiedForUpload } = useAuth();
   const input = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -52,6 +54,7 @@ export function HungUp({
 
   const add = async (f: File | undefined) => {
     if (!f) return;
+    if (!requireVerifiedForUpload()) return;
     const kind = kindOf(f);
     if (!kind) return flash("PDFs, photos, text files or Anki decks.");
     const cap = kind === "deck" ? MAX_APKG_MB : MAX_MB;
@@ -108,7 +111,15 @@ export function HungUp({
           })}
           {allowHang && (
             <li style={{ "--tilt": "0deg", "--drop": "0px" } as React.CSSProperties}>
-              <button type="button" className="hung-card hung-add" disabled={busy} onClick={() => input.current?.click()}>
+              <button
+                type="button"
+                className="hung-card hung-add"
+                disabled={busy}
+                onClick={() => {
+                  if (!requireVerifiedForUpload()) return;
+                  input.current?.click();
+                }}
+              >
                 <span>{busy ? "Unpacking the deck…" : "Hang up a file"}</span>
               </button>
               <input
