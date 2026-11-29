@@ -11,14 +11,6 @@ import {
 } from "firebase/auth";
 import { getDatabase, type Database } from "firebase/database";
 
-/**
- * The Firebase project behind Perch. Values come from NEXT_PUBLIC_FIREBASE_*
- * environment variables in .env.local (what anyone may read or write is decided
- * by database.rules.json).
- *
- * Only Auth and the Realtime Database are loaded. Slow Chromebooks pay for
- * every kilobyte, so nothing else from the SDK is imported anywhere.
- */
 const config = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY?.trim() || "",
   authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN?.trim() || "",
@@ -28,16 +20,7 @@ const config = {
   messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID?.trim() || "",
 };
 
-/**
- * Who's signed in is per tab, so you can be yourself in one tab and a friend
- * in another and watch both birds on one branch (the way it worked before
- * there was a backend). A brand-new tab picks up whoever signed in last, like
- * any normal site.
- *
- * Two Auth instances do that: this tab's (sessionStorage) is the one the app
- * and the database use; "last" (IndexedDB, shared by every tab) only
- * remembers the most recent sign-in so a new tab can start from it.
- */
+// Per-tab Auth uses sessionStorage; a secondary IndexedDB instance seeds new tabs with the last sign-in.
 let app: FirebaseApp | null = null;
 let lastApp: FirebaseApp | null = null;
 let tabAuth: Auth | null = null;
@@ -66,7 +49,6 @@ function lastSignIn(): Auth {
   return lastAuth;
 }
 
-/** Ready to use: this tab's sign-in, or (in a fresh tab) whoever signed in last. */
 let restoring: Promise<void> | null = null;
 export function authReady(): Promise<void> {
   return (restoring ??= (async () => {
@@ -79,7 +61,6 @@ export function authReady(): Promise<void> {
   })());
 }
 
-/** After signing in (or up) in this tab: new tabs start as this person. */
 export async function rememberSignIn() {
   const user = fbAuth().currentUser;
   if (!user) return;
@@ -88,7 +69,6 @@ export async function rememberSignIn() {
   await updateCurrentUser(last, user).catch(() => {});
 }
 
-/** Sign this tab out. New tabs forget it too, but only if it was the last one in. */
 export async function signOutTab() {
   const auth = fbAuth();
   const uid = auth.currentUser?.uid;
@@ -98,5 +78,4 @@ export async function signOutTab() {
   if (uid && last.currentUser?.uid === uid) await signOut(last);
 }
 
-/** Browser only: call this from effects and handlers, never while rendering on the server. */
 export const fbDb = (): Database => getDatabase(fbApp());

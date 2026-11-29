@@ -1,27 +1,17 @@
 import { rng } from "./random";
 
-/**
- * A branch is drawn in a 1000-wide viewBox stretched to the row width
- * (preserveAspectRatio="none"). Only horizontal lengths stretch, so the
- * thickness and the snow stay the right height at any screen size.
- */
-
 export const BRANCH_VB_W = 1000;
-export const BRANCH_H = 40; // px, the strip the branch lives in
+export const BRANCH_H = 40;
 
 export type BranchGeometry = {
-  /** Filled bark shape. */
   bark: string;
-  /** Snow sitting on top, as one path of separate lumps. */
   snow: string;
-  /** Top of the bark at x ∈ [0,1], in px from the top of the strip. */
   topAt: (x: number) => number;
 };
 
 export function branchGeometry(seed: string): BranchGeometry {
   const r = rng(`${seed}:branch`);
 
-  // Centerline: gentle tilt + two slow waves. No branch is perfectly level.
   const tilt = r.range(-5, 5);
   const waves = [
     { f: r.range(0.6, 1.3), a: r.range(2, 4.5), p: r.range(0, Math.PI * 2) },

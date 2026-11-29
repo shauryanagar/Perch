@@ -1,5 +1,3 @@
-/** Dates the way a person says them: "due Sunday", "in 3 days", "Thursday night". */
-
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MS_DAY = 86_400_000;
 export const ARCHIVE_DAYS = 30;

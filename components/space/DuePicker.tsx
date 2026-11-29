@@ -4,7 +4,6 @@ import { useMemo, useRef } from "react";
 import { dueChoices, fromIso, isoDay } from "@/lib/dates";
 import { Chip } from "@/components/Chip";
 
-/** Shared due-day chip row + native date picker used by NewSpace and onboarding. */
 export function DuePicker({
   due,
   picked,

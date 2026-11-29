@@ -1,17 +1,10 @@
 "use client";
 
-/**
- * Card HTML comes from whoever made the deck, so it's rebuilt from a short
- * list of tags before it's shown: formatting, lists, tables, pictures. No
- * styles, links, scripts or anything that can reach the network.
- */
-
 const KEEP = new Set(
   "b strong i em u s sub sup br hr p div span ul ol li img table thead tbody tfoot tr td th ruby rt rp code pre h1 h2 h3 h4 h5 h6 blockquote font small big mark center".split(
     " ",
   ),
 );
-/** Dropped with everything inside them. */
 const DROP = new Set(
   "script style iframe object embed audio video svg math head title template noscript link meta form input button select textarea".split(" "),
 );
@@ -25,10 +18,6 @@ const MAX_HTML_LEN = 120_000;
 const MAX_DEPTH = 48;
 const MAX_NODES = 3000;
 
-/**
- * `media` swaps <img src="name.png"> for the packed picture; without it, the
- * file name is kept (for packing later). Pictures that aren't there are dropped.
- */
 export function cleanHtml(html: string, media?: Record<string, string>): string {
   if (typeof html !== "string") return "";
   const capped = html.length > MAX_HTML_LEN ? html.slice(0, MAX_HTML_LEN) : html;

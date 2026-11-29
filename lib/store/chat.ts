@@ -8,16 +8,8 @@ import { serverNow, useLoaded, usePath } from "./live";
 import { newId } from "./spaces";
 import type { ChatMsg } from "./types";
 
-/**
- * A space's chat: things typed, and voice notes left for whoever lands next.
- * The lines about people sitting down and getting up aren't stored; they're
- * read off the branch itself (lib/store/views.ts).
- */
-
-/** Enough scrollback for a night's studying; older than this isn't fetched. */
 const KEEP = 200;
 export const MAX_TEXT = 1000;
-/** A voice note is a quick word, not a lecture. */
 export const MAX_NOTE_MS = 120_000;
 
 const NONE: Record<string, ChatMsg> = {};

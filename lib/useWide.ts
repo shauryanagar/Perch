@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 
-/** Desktop layout (sidebar + right panel) starts at 1100px, same as the CSS. */
 export function useWide(min = 1100) {
   const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia(`(min-width: ${min}px)`).matches);
   useEffect(() => {

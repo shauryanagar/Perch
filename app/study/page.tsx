@@ -10,7 +10,6 @@ export default function StudyPage() {
   const { ready, user, signOut } = useAuth();
   const router = useRouter();
 
-  // Not signed in, or still in general onboarding: back to the onboarding sky.
   useEffect(() => {
     if (ready && !hasCompletedOnboarding(user)) router.replace("/");
   }, [ready, user, router]);

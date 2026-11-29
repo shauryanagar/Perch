@@ -4,7 +4,6 @@ import { putBlob } from "@/lib/store/blobs";
 import { newId, updateBoard } from "@/lib/store/spaces";
 import { BOARD_H, BOARD_W } from "@/lib/store/types";
 
-/** Big phone photos are slow to send and to fetch; nothing on a board needs more than this. */
 const MAX_PX = 1800;
 
 export async function shrink(blob: Blob, max = MAX_PX): Promise<{ blob: Blob; w: number; h: number }> {
@@ -25,11 +24,6 @@ export async function shrink(blob: Blob, max = MAX_PX): Promise<{ blob: Blob; w:
   return { blob: out, w, h };
 }
 
-/**
- * Tape an image to the board: a photo, or a snip from a hung-up PDF. Lands
- * near the middle, a little crooked (nobody tapes things on straight), and a
- * little offset from the last thing so a few snips don't stack exactly.
- */
 export async function tapeImage(spaceId: string, source: Blob, by: string, opts: { maxW?: number } = {}) {
   const { blob, w, h } = await shrink(source);
   const id = newId("img");

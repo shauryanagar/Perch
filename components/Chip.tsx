@@ -2,7 +2,6 @@
 
 import { Wobble } from "./Wobble";
 
-/** Small hand-drawn toggle pill: white with an ink line, filled ink when on. */
 export function Chip({
   seedKey,
   on,

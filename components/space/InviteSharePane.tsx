@@ -7,10 +7,6 @@ import { PillButton } from "@/components/PillButton";
 import { Wobble } from "@/components/Wobble";
 import { InviteQr } from "./InviteQr";
 
-/**
- * Shared invite card + QR + copy/send actions (mockup 4), used by both
- * /space/[id]/invite and Beat 4 of onboarding.
- */
 export function InviteSharePane({
   spaceId,
   code,
@@ -45,7 +41,7 @@ export function InviteSharePane({
     try {
       await navigator.clipboard.writeText(message);
     } catch {
-      // Plain-http LAN (testing on a phone) has no clipboard API; fall back to a hidden textarea.
+      // Fallback for insecure HTTP LAN testing where navigator.clipboard is unavailable.
       const t = document.createElement("textarea");
       t.value = message;
       document.body.append(t);
@@ -65,7 +61,7 @@ export function InviteSharePane({
         await navigator.share({ text: message });
         return;
       } catch {
-        return; // closed the share sheet
+        return;
       }
     }
     window.location.href = `sms:?&body=${encodeURIComponent(message)}`;
@@ -75,8 +71,6 @@ export function InviteSharePane({
     <div className={`invite-body ${className}`}>
       <div className="invite-msg">
         <p className="invite-copy">{copyText}</p>
-        {/* The message bubble became a card with the QR on it: same words, plus something a friend next to you can scan.
-            Its edge is drawn by hand like the outline pills, so it doesn't read as a stock white panel. */}
         <div className="invite-bubble invite-card" style={{ transform: `rotate(${bubbleTilt.toFixed(2)}deg)` }}>
           <Wobble seedKey="inv:card" fill="#fff" stroke="var(--ink)" strokeWidth={2} radius={22} tilt={0} />
           {origin ? <InviteQr value={link} /> : <span className="invite-qr" />}
@@ -88,7 +82,6 @@ export function InviteSharePane({
         </div>
       </div>
       <div className="invite-actions">
-        {/* Desktop: copy first (you're probably pasting into Discord). Phone: share sheet first. */}
         <PillButton seedKey="inv:copy" estWidth={500} size="lg" className="invite-copy-btn" onClick={copy} disabled={busy}>
           {copied ? "Copied" : "Copy the link"}
         </PillButton>

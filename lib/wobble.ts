@@ -1,40 +1,17 @@
 import { rng, type Rng } from "./random";
 
-/**
- * Hand-drawn stadium ("pill") generator (and, with a radius, a card). A circle is just a stadium whose
- * width equals its height, so one function covers buttons, nav highlights,
- * week dots and empty seats.
- *
- * The idea: a skilled person drawing a pill gets the overall shape right but
- * the line breathes a little. We model that as
- *   1. a teeny rotation of the whole shape (never the label),
- *   2. a smooth radial offset along the outline built from a few low-frequency
- *      sine harmonics (the "breathing"),
- *   3. a pen seam: one spot where the stroke started and ended and didn't
- *      quite meet,
- * all scaled so it's invisible at a glance and obvious under a loupe.
- */
-
 export type WobbleOptions = {
-  /** Multiplies the outline wobble. 1 = default "skilled hand". */
   roughness?: number;
-  /** Corner radius in px. Leave out for a pill (radius = half the height). */
   radius?: number;
 };
 
 export type WobbleShape = {
-  /** SVG path, in the element's own pixel box (0,0 → w,h). */
   d: string;
-  /** Approximate outline length, for dash patterns. */
   perimeter: number;
 };
 
 type Pt = { x: number; y: number; nx: number; ny: number };
 
-/**
- * Point + outward normal at arc-length s along a rounded rectangle of w×h
- * with corner radius r. r = h/2 is a stadium (pill); smaller r is a card.
- */
 function roundedRectAt(s: number, w: number, h: number, r: number): Pt {
   const Lx = Math.max(0, w - 2 * r);
   const Ly = Math.max(0, h - 2 * r);
@@ -63,13 +40,9 @@ function roundedRectAt(s: number, w: number, h: number, r: number): Pt {
   return corner(r, r, Math.PI, s);
 }
 
-/**
- * Rotation depends only on the seed and an *estimated* width, never the
- * measured one, so the server render and the hydrated render tilt the same.
- */
+// Use an estimated width rather than DOM measurement so SSR and client tilt agree.
 export function wobbleRotation(seed: string, approxWidth: number, tilt = 1): number {
   const r = rng(`${seed}:tilt`);
-  // Wide things tilt less; a 2° tilt on a 300px button looks like a mistake.
   const maxDeg = Math.min(2.5, Math.max(0.6, 150 / Math.max(approxWidth, 1)));
   const sign = r.next() < 0.5 ? -1 : 1;
   return sign * r.range(0.45, 1) * maxDeg * tilt;
@@ -79,22 +52,18 @@ export function wobble(seed: string, w: number, h: number, opts: WobbleOptions =
   const { roughness = 1, radius } = opts;
   const r = rng(`${seed}:outline`);
 
-  // A pill can't be taller than it is wide (it'd stop being a pill); a card can.
   if (radius === undefined) h = Math.max(1, Math.min(h, w));
   const cr = Math.min(radius ?? h / 2, w / 2, h / 2);
   const P = 2 * Math.max(0, w - 2 * cr) + 2 * Math.max(0, h - 2 * cr) + 2 * Math.PI * cr;
 
-  // Sub-pixel on small things, ~0.8px on big ones.
   const amp = Math.min(0.9, Math.max(0.28, h * 0.013)) * roughness;
 
-  // Harmonics: k=1 makes one end a touch fuller, higher k is the line breathing.
   const harmonics = Array.from({ length: 6 }, (_, i) => {
     const k = i + 1;
     return { k, a: r.range(0.4, 1) / Math.pow(k, 0.75), phase: r.range(0, Math.PI * 2) };
   });
   const norm = harmonics.reduce((sum, hh) => sum + hh.a, 0);
 
-  // Pen seam: a little overshoot where the stroke closed.
   const seamAt = r.next();
   const seamWidth = Math.min(0.06, 10 / P);
   const seamSize = amp * r.range(0.7, 1.3);
@@ -109,7 +78,6 @@ export function wobble(seed: string, w: number, h: number, opts: WobbleOptions =
     for (const hh of harmonics) d += hh.a * Math.sin(2 * Math.PI * hh.k * t + hh.phase);
     d = (d / norm) * amp * 1.6;
 
-    // Seam: overshoot on the leading side, slight tuck after it.
     let dt = t - seamAt;
     if (dt > 0.5) dt -= 1;
     if (dt < -0.5) dt += 1;
@@ -122,7 +90,6 @@ export function wobble(seed: string, w: number, h: number, opts: WobbleOptions =
   return { d: closedCatmullRom(pts), perimeter: P };
 }
 
-/** Dash/gap lengths with human jitter (nobody draws even dashes). */
 export function jitteredDashes(seed: string, perimeter: number, dash: number, gap: number): string {
   const r: Rng = rng(`${seed}:dash`);
   const out: number[] = [];
@@ -154,12 +121,6 @@ function closedCatmullRom(pts: { x: number; y: number }[]): string {
   return d + "Z";
 }
 
-/**
- * A sheet that runs off one or more edges of the screen: only the edges you
- * can see are drawn, and they get the same "skilled hand" breathing as a pill,
- * plus a slight lean (nobody rules a line dead level). Off-screen sides are
- * pushed out of view so the outline never shows there.
- */
 export function edgeSheet(
   seed: string,
   w: number,
@@ -174,7 +135,6 @@ export function edgeSheet(
   const y1 = open.bottom ? h + O : h;
   const rad = Math.min(radius, h / 2, w / 2);
 
-  // The visible outline, bottom-left round to bottom-right, as points with outward normals.
   const outline: Pt[] = [];
   const line = (ax: number, ay: number, bx: number, by: number, nx: number, ny: number) => {
     const n = Math.max(2, Math.round(Math.hypot(bx - ax, by - ay) / 6));
@@ -199,7 +159,6 @@ export function edgeSheet(
   const amp = Math.min(1.4, Math.max(0.6, Math.min(w, h) * 0.008));
   const harmonics = Array.from({ length: 5 }, (_, i) => ({ k: i + 1, a: r.range(0.4, 1) / Math.pow(i + 1, 0.75), phase: r.range(0, Math.PI * 2) }));
   const norm = harmonics.reduce((s, hh) => s + hh.a, 0);
-  // The top edge leans a little: a couple of px over its length.
   const lean = r.signed() * Math.min(3, w * 0.006);
 
   const pts = outline.map((p, i) => {

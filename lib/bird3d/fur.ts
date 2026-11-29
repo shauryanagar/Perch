@@ -1,22 +1,5 @@
 import * as THREE from "three";
 
-/**
- * Soft fluff, not hair.
- *
- * Each furry part is two draws:
- *  1. a smooth, opaque base surface (clean shading, no noise), and
- *  2. a stack of see-through shells pushed out along the normal, filled with
- *     soft cloudy noise and blended (never cut out pixel-by-pixel, which is
- *     what made the first version look jagged).
- *
- * Shells mostly show where the surface turns away from you, so the middle
- * of the bird reads clean and the silhouette goes fuzzy — the way a shima
- * enaga actually looks in photos.
- *
- * Colours are display-space sRGB and the renderer does no conversion, which
- * keeps the bird matching the CSS palette around it.
- */
-
 const vertex = /* glsl */ `
   attribute float aShell;
   uniform float uLen;
@@ -157,10 +140,8 @@ export type FurOptions = {
   spec?: number;
   stripe?: number;
   stripeColor?: string;
-  /** Identity colour down the middle (tail). */
   accent?: string;
   accentWidth?: number;
-  /** Draw order for the fluff shells; parts in front should be higher. */
   order?: number;
 };
 
@@ -168,7 +149,8 @@ const LIGHT = new THREE.Vector3(-0.45, 0.75, 0.55).normalize();
 
 function rgb(hex: string) {
   const c = new THREE.Color();
-  c.setStyle(hex, THREE.LinearSRGBColorSpace); // keep sRGB numbers as-is
+  // Preserve display sRGB values without Three.js color-space conversion.
+  c.setStyle(hex, THREE.LinearSRGBColorSpace);
   return new THREE.Vector3(c.r, c.g, c.b);
 }
 
@@ -199,7 +181,6 @@ function makeUniforms(o: FurOptions) {
 
 export type FurUniforms = ReturnType<typeof makeUniforms>;
 
-/** Wraps a geometry so it draws as stacked shells (h from 1/n to 1) in one call. */
 function shellGeometry(base: THREE.BufferGeometry, shells: number) {
   const g = new THREE.InstancedBufferGeometry();
   g.index = base.index;
@@ -207,7 +188,7 @@ function shellGeometry(base: THREE.BufferGeometry, shells: number) {
   g.setAttribute("normal", base.getAttribute("normal"));
   g.setAttribute("uv", base.getAttribute("uv"));
   const h = new Float32Array(shells);
-  for (let i = 0; i < shells; i++) h[i] = (i + 1) / shells; // inner → outer, so blending stacks correctly
+  for (let i = 0; i < shells; i++) h[i] = (i + 1) / shells;
   g.setAttribute("aShell", new THREE.InstancedBufferAttribute(h, 1));
   g.instanceCount = shells;
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 10);
@@ -219,7 +200,6 @@ function baseGeometry(base: THREE.BufferGeometry) {
   return base;
 }
 
-/** A part of the bird: smooth base, plus soft fluff shells when `length` is set. */
 export class FurPart extends THREE.Group {
   readonly uniforms: FurUniforms;
 
@@ -232,7 +212,6 @@ export class FurPart extends THREE.Group {
     this.add(baseMesh);
 
     if (o.length && shells > 0) {
-      // Same uniform values, but this material flags itself as the shell pass.
       const shellUniforms = { ...this.uniforms, uIsShell: { value: 1 } };
       const shellMat = new THREE.ShaderMaterial({
         vertexShader: vertex,

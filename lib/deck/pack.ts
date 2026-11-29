@@ -3,13 +3,6 @@
 import { MAX_CARDS, readApkg } from "./apkg";
 import { cleanHtml } from "./html";
 
-/**
- * What a hung-up deck is: one small JSON file (through the same files/blobs
- * paths as a PDF, lib/store/blobs.ts), not the .apkg itself. The .apkg is
- * read here, in the browser of whoever hangs it up, and boiled down to the
- * cards and the pictures they show, shrunk to fit.
- */
-
 export type Card = { q: string; a: string; f?: 1 };
 export type Deck = {
   v: 1;
@@ -18,7 +11,6 @@ export type Deck = {
   media: Record<string, string>;
 };
 
-/** Same cap as every other hung-up file. */
 const BUDGET = 7.5 * 1024 * 1024;
 const MAX_SIDE = 1100;
 
@@ -31,7 +23,6 @@ export async function packApkg(file: File): Promise<Blob> {
   }));
   const textSize = JSON.stringify(cards).length;
 
-  // Pictures share whatever room the words leave, smallest first so most of them make it.
   const media: Record<string, string> = {};
   let room = BUDGET - textSize;
   const shrunk: [string, string][] = [];
@@ -59,7 +50,6 @@ export async function readDeck(blob: Blob): Promise<Deck | null> {
   }
 }
 
-/** sql.js, loaded only when someone hangs up a deck. Its .wasm is copied to public/ by postinstall. */
 async function loadSql() {
   const init = (await import("sql.js")).default;
   return init({ locateFile: () => "/sql-wasm.wasm" });
@@ -76,12 +66,10 @@ const MIME: Record<string, string> = {
   bmp: "image/bmp",
 };
 
-/** A picture as a data URL, at most MAX_SIDE across, re-encoded unless it's already small. */
 async function shrink(name: string, bytes: Uint8Array): Promise<string | null> {
   const type = MIME[name.split(".").pop()?.toLowerCase() ?? ""];
-  if (!type) return null; // sound, video, fonts: not shown
+  if (!type) return null;
   const blob = new Blob([bytes as BlobPart], { type });
-  // SVGs are drawings; leave them. GIFs might move; leave small ones be.
   if (type === "image/svg+xml" || (type === "image/gif" && bytes.length < 400_000) || bytes.length < 60_000) return toDataUrl(blob);
   try {
     const img = await createImageBitmap(blob);
@@ -90,13 +78,13 @@ async function shrink(name: string, bytes: Uint8Array): Promise<string | null> {
     c.width = Math.max(1, Math.round(img.width * k));
     c.height = Math.max(1, Math.round(img.height * k));
     const g = c.getContext("2d")!;
-    // Screenshots with transparent bits would go black as JPEG/WebP-without-alpha; paint white first.
+    // Fill white before lossy export so transparent screenshots don't turn black.
     g.fillStyle = "#fff";
     g.fillRect(0, 0, c.width, c.height);
     g.drawImage(img, 0, 0, c.width, c.height);
     img.close();
     let out = await new Promise<Blob | null>((r) => c.toBlob(r, "image/webp", 0.78));
-    // Safari can't write WebP and hands back a PNG instead.
+    // Safari falls back to PNG when WebP encoding isn't supported.
     if (out && out.type !== "image/webp") out = await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.82));
     if (!out) return toDataUrl(blob);
     return toDataUrl(out.size < bytes.length ? out : blob);

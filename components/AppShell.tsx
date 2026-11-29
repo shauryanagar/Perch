@@ -9,11 +9,6 @@ import { Wobble } from "./Wobble";
 const TABS = ["study", "library", "stats"] as const;
 type Tab = (typeof TABS)[number];
 
-/**
- * The frame every signed-in screen sits in: the white sidebar on desktop
- * (logo, hand-lettered tabs, whatever the screen puts in the middle, a pill
- * pinned to the bottom) and the curved bottom bar on tablet/phone.
- */
 export function AppShell({
   side,
   sideFoot,
@@ -23,20 +18,14 @@ export function AppShell({
   children,
   after,
 }: {
-  /** Middle of the sidebar: the week on home, your spaces inside a space. */
   side?: React.ReactNode;
-  /** Pinned to the sidebar's bottom (New space / Fly off). */
   sideFoot?: React.ReactNode;
-  /** Tablet/phone tab bar. Space screens don't have one (they have a way back instead). */
   bottomBar?: boolean;
-  /** Temporarily defer UnlockWatcher while onboarding's squee popup is open. */
   suppressUnlocks?: boolean;
   className?: string;
   children: React.ReactNode;
-  /** Anything outside <main> (e.g. a right-hand panel). */
   after?: React.ReactNode;
 }) {
-  // Stats isn't built yet; clicking it moves the highlight as in the sandbox.
   const [tab, setTab] = useState<Tab>("study");
   const pathname = usePathname();
   const router = useRouter();

@@ -7,28 +7,8 @@ import { CLIENT } from "@/lib/store/live";
 import { openMic } from "./recorder";
 import type { Peer, VoiceRoom, VoiceState } from "./types";
 
-/**
- * Talking on a branch, through LiveKit.
- *
- * Same idea as before: nobody "joins a call". Sitting with the page open means
- * you can hear; Talk turns your mic on. Who's sitting, who's talking and who's
- * asleep still lives in the database (calls/{space}/peers/{tab}), so Talk
- * knows whether anyone would hear you before anything connects.
- *
- * The audio goes through a LiveKit room (one per branch) instead of straight
- * between browsers, so campus Wi-Fi and phones on mobile data get through.
- *
- * LiveKit's free plan counts minutes per person connected, so nobody stays
- * connected while the branch is quiet: you join the room when you start
- * talking or when someone else does, and leave once it's been quiet for a bit.
- * A night of silent studying costs nothing.
- *
- * Tokens come from /api/voice, which checks you're a member of the branch.
- */
-
-/** Stay on the line this long after the last voice, so a back-and-forth doesn't reconnect every sentence. */
+// Join LiveKit only while someone is talking to avoid burning free-tier connected minutes.
 const LINGER_MS = 20_000;
-/** A hearer who still hasn't shown up on the line after this long is "unreachable". */
 const PICKUP_MS = 8_000;
 
 const identity = (uid: string, tab: string) => `${uid}:${tab}`;

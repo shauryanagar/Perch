@@ -1,11 +1,3 @@
-/**
- * Local verification state for Perch.
- *
- * Existing users (created before this policy) have no local marker and are
- * treated as verified. New users start unverified: they are prompted on their
- * first file upload, or on their second sign-up / sign-in if they did nothing.
- */
-
 const NEW_USER_KEY = (uid: string) => `perch:newUser:${uid}`;
 const IDLE_NEW_USER_KEY = "perch:idleNewUser";
 const REQUIRE_ENTRY_KEY = (uid: string) => `perch:requireVerifyOnEntry:${uid}`;

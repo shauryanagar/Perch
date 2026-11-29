@@ -6,13 +6,6 @@ import { joinVoice, type VoiceRoom, type VoiceState } from "./call";
 import { stayAwake } from "@/lib/awake";
 import { canUseMic, record, type Recording } from "./recorder";
 
-/**
- * Talk, as one switch. If somebody's on the branch to hear you, it's live. If
- * nobody is, the same button records a voice note and leaves it in the chat
- * for whoever lands next.
- */
-
-/** "starting": waiting on the mic (the permission prompt can sit there a while). */
 export type VoiceMode = "idle" | "starting" | "live" | "note" | "sending";
 export type VoiceError = "mic" | "send" | null;
 
@@ -27,10 +20,8 @@ export function useVoice(spaceId: string, me: string, on: boolean, asleep: boole
   const rec = useRef<Recording | null>(null);
   const asleepRef = useRef(asleep);
   asleepRef.current = asleep;
-  // Set at the very start of a click, so a second click while the mic prompt is up does nothing.
   const busy = useRef(false);
 
-  // On the branch with the page open = able to hear.
   useEffect(() => {
     if (!on || !spaceId || !me) return;
     const r = joinVoice(spaceId, me, asleepRef.current, setState);
@@ -49,7 +40,6 @@ export function useVoice(spaceId: string, me: string, on: boolean, asleep: boole
     room.current?.setDeaf(asleep);
   }, [asleep]);
 
-  // Talking, or hearing someone, is being here even with your hands still.
   const lively = mode !== "idle" || state.talking || state.talkers.length > 0;
   useEffect(() => {
     stayAwake(`voice:${spaceId}`, lively);

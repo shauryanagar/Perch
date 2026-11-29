@@ -1,9 +1,3 @@
-/**
- * Text boxes on the board hold a small, safe subset of HTML: headings, bold,
- * italic, underline, super/subscript and lists. Anything else (pasted Google
- * Docs spans, fonts, colours, scripts) is stripped or turned into one of those.
- */
-
 const KEEP: Record<string, string> = {
   B: "b",
   STRONG: "b",
@@ -52,7 +46,6 @@ function copy(from: Node, to: Node, depth: number, budget: { count: number }) {
     if (budget.count >= MAX_NODES) return;
     if (n.nodeType === Node.TEXT_NODE) {
       budget.count++;
-      // (Zero-width spaces are where the caret stepped out of a superscript; they've done their job.)
       to.appendChild(document.createTextNode((n.textContent ?? "").replace(/\u200B/g, "")));
       continue;
     }
@@ -67,7 +60,6 @@ function copy(from: Node, to: Node, depth: number, budget: { count: number }) {
       to.appendChild(made);
       target = made;
     }
-    // Pasted text often says "bold" in a style attribute rather than a tag.
     const st = el.style;
     if (st) {
       const wraps: string[] = [];
@@ -91,11 +83,10 @@ export function escapeHtml(text: string) {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>");
 }
 
-/** The words alone, one line per block, for previews and "is it empty?". */
 export function toPlain(html: string): string {
   if (typeof html !== "string") return "";
   if (typeof document === "undefined") return html.replace(/<[^>]+>/g, " ");
-  // <template> parses in an inert document so inline event handlers never execute.
+  // Parse inside <template> so inline event handlers never execute.
   const tpl = document.createElement("template");
   tpl.innerHTML = html.slice(0, MAX_HTML_LEN).replace(/<br\s*\/?>/gi, "\n").replace(/<\/(div|p|li|h\d)>/gi, "\n</$1>");
   return (tpl.content.textContent ?? "").replace(/\n{3,}/g, "\n\n").trim();

@@ -34,7 +34,6 @@ import { Wobble } from "./Wobble";
 import { Reader } from "./space/Reader";
 import { Whiteboard } from "./space/Whiteboard";
 
-/** Mildly uneven hand-drawn underline for the search field. */
 function SearchLine({ seedKey }: { seedKey: string }) {
   const seed = useSeed(seedKey);
   const d = useMemo(() => {
@@ -75,7 +74,6 @@ function boardAuthors(b: Board, me: string, people: Record<string, User>): strin
   return `${joinNames(names)}${ordered.length > 3 ? " and co." : ""}`;
 }
 
-/** The library tab: files and whiteboards hanging off each branch (spun-off chains merge & rename). */
 export function LibraryScreen({ user, onSignOut }: { user: User & { name: string }; onSignOut: () => void }) {
   const router = useRouter();
   const me = user.uid;
@@ -118,7 +116,6 @@ export function LibraryScreen({ user, onSignOut }: { user: User & { name: string
         const branchTitle = `${head.course} ${head.task} ${spaceTitle(head)} ${lineage.map((s) => `${s.course} ${s.task}`).join(" ")}`.toLowerCase();
         const branchMatch = !!q && branchTitle.includes(q);
 
-        // Gather whiteboards across lineage (newest first).
         const boardItems = lineage
           .filter((sp) => boardHasContent(boards[sp.id]))
           .map((sp) => {

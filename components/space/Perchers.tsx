@@ -13,18 +13,12 @@ export type Percher = {
   lower?: LowerId;
   emote?: EmoteId;
   asleep?: boolean;
-  /** Hand-lettered under the bird: name, then a line like "52 min". */
   label?: string;
   sub?: string;
 };
 
 type Layout = { start: number; step: number };
 
-/**
- * A full-bleed branch with birds and open seats sitting on it, and their
- * names hand-lettered underneath. Wide and narrow screens get their own
- * spacing (CSS picks), and on narrow screens anything past `narrowMax` hides.
- */
 export function Perchers({
   seedKey,
   birds,
@@ -42,9 +36,7 @@ export function Perchers({
   seedKey: string;
   birds: Percher[];
   seats?: number;
-  /** Tapping an open seat (usually: go invite someone). */
   onSeat?: () => void;
-  /** Hand-lettered under the first open seat, e.g. "you?". */
   seatLabel?: string;
   wide?: Layout;
   narrow?: Layout;
@@ -52,7 +44,6 @@ export function Perchers({
   remoteEmotes?: Record<string, { emote: EmoteId; key: number }>;
   onPatBird?: (uid: string) => void;
   className?: string;
-  /** Extra things on the branch (the big Perch pill on desktop). */
   children?: React.ReactNode;
 }) {
   const n = birds.length + seats;

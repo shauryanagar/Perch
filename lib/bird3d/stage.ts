@@ -2,15 +2,7 @@ import * as THREE from "three";
 import { BirdModel, type BirdEvents, type BirdState } from "./model";
 import { BOX_BELOW, BOX_H, BOX_W, type BirdParams, type EmoteId, type HatId, type LowerId } from "./params";
 
-/**
- * One WebGL context for every bird on the page.
- *
- * Each bird owns a plain 2D <canvas> in the DOM (so it scrolls, layers and
- * takes pointer events like any element). Every frame the stage renders each
- * visible bird into the corner of a shared offscreen WebGL canvas and copies
- * the pixels across. Browsers cap WebGL contexts at ~16, and a slow
- * Chromebook or iPhone would hate even three, so this matters.
- */
+// Shared offscreen WebGL context copied to 2D canvases to stay under browser context limits.
 
 type Entry = {
   canvas: HTMLCanvasElement;
@@ -18,10 +10,8 @@ type Entry = {
   model: BirdModel;
   scene: THREE.Scene;
   visible: boolean;
-  /** Display size in device px. */
   w: number;
   h: number;
-  /** Render size in px (supersampled). */
   rw: number;
   rh: number;
   dirty: boolean;
@@ -76,7 +66,6 @@ class Stage {
   private glH = 0;
 
   constructor() {
-    // Mobile GPUs (especially iPhone tile renderers) pay heavily for high shell overdraw + MSAA.
     this.shells = this.mobile ? 7 : this.weak ? 8 : 14;
     this.dpr = window.devicePixelRatio || 1;
     this.renderer = new THREE.WebGLRenderer({
@@ -85,13 +74,12 @@ class Stage {
       premultipliedAlpha: true,
       powerPreference: this.mobile ? "default" : "low-power",
     });
-    this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // shader colours are already display-space
+    this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.renderer.setPixelRatio(1);
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.autoClear = false;
     this.renderer.setScissorTest(true);
 
-    // Slightly above eye level, orthographic so feet line up exactly with the branch.
     this.camera = new THREE.OrthographicCamera(-BOX_W / 2, BOX_W / 2, 1, 0, 0.1, 50);
     const pitch = 0.12;
     const target = new THREE.Vector3(0, 0.6, 0);
@@ -136,14 +124,12 @@ class Stage {
   }
 
   private measure(e: Entry) {
-    // Display at the real device ratio (includes browser zoom), so zooming in stays sharp.
     const cw = e.canvas.clientWidth;
     const ch = e.canvas.clientHeight;
     if (!cw || !ch) return;
     const displayDpr = this.mobile ? Math.min(this.dpr, 2.5) : this.dpr;
     const w = Math.max(1, Math.round(cw * displayDpr));
     const h = Math.max(1, Math.round(ch * displayDpr));
-    // Supersample moderately on mobile (1.35x, capped at 2.5x) and skip 4x on tiny mini-birds.
     const superSample = cw <= 90 ? 1.25 : this.mobile ? 1.35 : 1.85;
     const maxScale = cw <= 90 ? 2.2 : this.mobile ? MAX_RENDER_SCALE_MOBILE : MAX_RENDER_SCALE_DESKTOP;
     const scale = Math.min(this.dpr * superSample, maxScale);
@@ -167,7 +153,6 @@ class Stage {
     }
   }
 
-  /** Browser zoom or moving to another screen changes the ratio. */
   private checkDpr() {
     const d = window.devicePixelRatio || 1;
     if (d === this.dpr) return;
@@ -186,7 +171,6 @@ class Stage {
     this.io.observe(canvas);
     this.ro.observe(canvas);
 
-    // Settle into the starting pose instantly and pre-compile shaders before any flight starts.
     for (let i = 0; i < 120; i++) model.update(1 / 60);
     this.renderer.compile(scene, this.camera);
     this.renderOne(e);
@@ -258,7 +242,6 @@ class Stage {
     this.raf = 0;
     if (document.hidden || this.entries.size === 0) return;
     if (this.reduce) {
-      // Reduced motion: one still frame per change, no idle animation.
       for (const e of this.entries) {
         for (let i = 0; i < 90; i++) e.model.update(1 / 60);
         if (e.visible) this.renderOne(e);
@@ -283,7 +266,6 @@ class Stage {
       if (e.model.isBusy()) anyBusy = true;
     }
 
-    // Don't burn CPU/GPU if every bird is off-screen (e.g. reader or modal covering the page).
     if (visibleCount === 0) return;
 
     this.raf = requestAnimationFrame(this.tick);
@@ -292,8 +274,7 @@ class Stage {
     this.last = now;
     this.accum += dt;
 
-    // Cap ProMotion 120Hz displays to 60fps during active motion, and pace calm idle breathing
-    // on mobile/weak or multi-bird pages to save battery and keep scrolling buttery.
+    // Cap active motion at 60fps and throttle idle updates on mobile/multi-bird pages.
     const activeInterval = 1 / 62;
     const idleInterval = this.mobile || this.weak ? 1 / 24 : visibleCount > 2 ? 1 / 30 : 1 / 62;
     const minInterval = anyBusy || anyDirty ? activeInterval : idleInterval;
@@ -305,7 +286,6 @@ class Stage {
     this.checkDpr();
     for (const e of this.entries) {
       if (!e.visible) continue;
-      // If we skipped frames while idle, advance simulation by the elapsed wall time so clocks stay true.
       e.model.update(step);
       this.renderOne(e);
     }
@@ -319,8 +299,7 @@ class Stage {
     r.clear();
     r.render(e.scene, this.camera);
     e.ctx.clearRect(0, 0, e.w, e.h);
-    // WebGL's origin is bottom-left; the viewport sits at the bottom of the shared canvas.
-    // Downscale with smoothing: this is where the supersampling becomes anti-aliasing.
+    // Flip Y from WebGL's bottom-left origin; drawImage downscale provides AA.
     e.ctx.drawImage(r.domElement, 0, this.glH - e.rh, e.rw, e.rh, 0, 0, e.w, e.h);
     e.dirty = false;
   }
@@ -329,7 +308,6 @@ class Stage {
 let stage: Stage | null = null;
 let failed = false;
 
-/** Shared stage, or null if WebGL isn't available. */
 export function getStage(): Stage | null {
   if (stage || failed) return stage;
   try {

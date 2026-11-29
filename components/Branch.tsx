@@ -10,15 +10,13 @@ import { Bird } from "./Bird";
 import { Wobble } from "./Wobble";
 import { PillButton } from "./PillButton";
 
-const PERCH_ZONE = 120; // px of air above the bark for birds to sit in
+const PERCH_ZONE = 120;
 
 export function Branch({ space }: { space: BranchView }) {
   const router = useRouter();
   const seed = useSeed(space.id);
   const geo = useMemo(() => branchGeometry(seed), [seed]);
 
-  // Anything sitting on the branch is placed by its feet on the bark's top edge.
-  // CSS picks the narrow position on phones (see .percher in globals.css).
   const sitAt = (x: number, xNarrow = x) =>
     ({
       "--x": `${x * 100}%`,

@@ -13,7 +13,6 @@ import { PillButton } from "@/components/PillButton";
 import { SkyBranch } from "@/components/SkyBranch";
 import { TextField } from "@/components/TextField";
 
-/** "what's due?" (mockup 3). One space for one deadline. Also handles spin-offs from a finished branch. */
 export function NewSpace() {
   const { ready, user } = useAuth();
   const router = useRouter();

@@ -1,6 +1,5 @@
 "use client";
 
-/** The one hand-drawn chevron (not an icon font). Used wherever there's a way back. */
 export function BackButton({ onClick, label = "Back", className = "" }: { onClick: () => void; label?: string; className?: string }) {
   return (
     <button type="button" className={`onb-back back-btn ${className}`} onClick={onClick} aria-label={label}>

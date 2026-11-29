@@ -5,17 +5,6 @@ import { onAuthStateChanged } from "firebase/auth";
 import { limitToLast, onChildAdded, onValue, orderByChild, push, query, ref, set, update, type Query } from "firebase/database";
 import { fbAuth, fbDb } from "@/lib/firebase/app";
 
-/**
- * A live, in-memory copy of the bits of the Realtime Database this tab is
- * looking at. Screens read it synchronously (`peek`, `usePath`) and it stays
- * current through one listener per path.
- *
- * - A path can carry a window: "sessions/abc?by=end&last=400".
- * - A path nobody has looked at for 30s stops listening (cost per frame: none).
- * - Listeners the rules turn away (signed out, not on that branch yet) are
- *   tried again when you sign in or join.
- */
-
 type Listener = () => void;
 type Entry = {
   path: string;
@@ -31,17 +20,13 @@ const LINGER_MS = 30_000;
 const entries = new Map<string, Entry>();
 const browser = typeof window !== "undefined";
 
-/** One id per tab: who a live message or a call connection came from. */
 export const CLIENT = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-
-// ───────────── clock ─────────────
 
 let offset = 0;
 let booted = false;
 function boot() {
   if (booted || !browser) return;
   booted = true;
-  // Everyone's laptop clock is a little wrong; the server's is the one we share.
   onValue(ref(fbDb(), ".info/serverTimeOffset"), (s) => {
     offset = Number(s.val()) || 0;
   });
@@ -49,7 +34,6 @@ function boot() {
   onAuthStateChanged(fbAuth(), (u) => {
     const next = u?.uid ?? null;
     if (uid !== undefined && uid !== next) {
-      // A different person (or nobody): forget everything the last one could see.
       for (const e of entries.values()) {
         e.off?.();
         e.off = null;
@@ -63,10 +47,7 @@ function boot() {
   });
 }
 
-/** Now, by the server's clock. */
 export const serverNow = () => Date.now() + offset;
-
-// ───────────── the cache ─────────────
 
 function emit(e: Entry) {
   e.ver++;
@@ -90,7 +71,7 @@ function attach(e: Entry) {
       emit(e);
     },
     () => {
-      // Turned away by the rules. rewatch() tries again after a sign-in or a join.
+      // Retry via rewatch() after sign-in or joining the branch.
       e.off = null;
     },
   );
@@ -102,7 +83,6 @@ function entryFor(path: string) {
   return e;
 }
 
-/** Try every listener the rules refused earlier. */
 export function rewatch() {
   for (const e of entries.values()) if (!e.off && e.subs.size) attach(e);
 }
@@ -128,10 +108,8 @@ export function subscribe(path: string, l: Listener) {
 }
 
 const noop = () => {};
-/** Keep a path live without rendering it (the heartbeat does this). Returns the release. */
 export const hold = (path: string) => subscribe(path, noop);
 
-/** What's cached right now. Doesn't start listening; pair it with a hook or `hold`. */
 export function peek<T>(path: string, fallback: T): T {
   const v = entries.get(path)?.value;
   return v === undefined ? fallback : (v as T);
@@ -139,21 +117,18 @@ export function peek<T>(path: string, fallback: T): T {
 
 export const isLoaded = (path: string) => !!entries.get(path)?.loaded;
 
-/** Live value at a path. */
 export function usePath<T>(path: string | null, fallback: T): T {
   const sub = useCallback((l: Listener) => (path ? subscribe(path, l) : noop), [path]);
   const get = useCallback(() => (path ? peek(path, fallback) : fallback), [path, fallback]);
   return useSyncExternalStore(sub, get, () => fallback);
 }
 
-/** True once the server has answered for this path (even if the answer was "nothing there"). */
 export function useLoaded(path: string | null): boolean {
   const sub = useCallback((l: Listener) => (path ? subscribe(path, l) : noop), [path]);
   return useSyncExternalStore(sub, () => (path ? isLoaded(path) : false), () => false);
 }
 
 const EMPTY: Record<string, never> = {};
-/** Several paths at once: { path: value }. Paths with nothing there are left out. */
 export function usePaths<T>(paths: string[]): Record<string, T> {
   const key = paths.join("\n");
   const memo = useRef<{ sig: string; out: Record<string, T> }>({ sig: "", out: EMPTY });
@@ -180,19 +155,12 @@ export function usePaths<T>(paths: string[]): Record<string, T> {
   return useSyncExternalStore(sub, get, () => EMPTY as Record<string, T>);
 }
 
-// ───────────── live messages ─────────────
-
 export type Channel = {
   onmessage: ((e: { data: any }) => void) | null; // eslint-disable-line @typescript-eslint/no-explicit-any
   postMessage: (data: unknown) => void;
   close: () => void;
 };
 
-/**
- * Fire-and-forget messages to everyone else on a branch: ink while it's still
- * being drawn, "Maya is typing". Name is "<kind>:<spaceId>". Nothing here is
- * kept: each message is swept a few seconds after it's sent.
- */
 export function channelFor(name: string): Channel | null {
   if (!browser) return null;
   boot();

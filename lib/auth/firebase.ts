@@ -15,17 +15,7 @@ import type { EmoteId, HatId, LowerId } from "@/lib/bird3d/params";
 import { AuthError, type AuthBackend, type User, type UserPrefs } from "./types";
 import { readLocalVerifyStatus, recordNewSignUp, recordSignInCheck } from "./verification";
 
-/**
- * Firebase Auth (email + password) for who you are, and users/{uid} in the
- * database for what friends see: your name and tail colour. Your email stays
- * in Auth; it's never written anywhere other people can read.
- *
- * No email is ever sent. That also means nobody has proved they own the
- * address they typed: fine among friends, worth a verification step before
- * this goes wider.
- */
-
-/** Database keys can't contain dots or RTDB special chars. Returns null if unkeyable. */
+// RTDB keys cannot contain ., #, $, [, ], or /.
 const emailKey = (email: string) => {
   const k = email.toLowerCase().replace(/\./g, ",");
   return /[.#$\[\]/]/.test(k) || !k ? null : k;

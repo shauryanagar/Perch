@@ -6,17 +6,6 @@ import { fbDb } from "@/lib/firebase/app";
 import { usePath } from "./live";
 import { newId } from "./spaces";
 
-/**
- * Pen and highlighter on a hung-up PDF, shared with the branch.
- *
- * marks/{space}/{file}/{id} = { by, p (page, from 1), c (colour), w (width),
- * hl (highlighter), j (points as JSON), at }.
- *
- * Points are [x, y, widthFactor×100, …] in page units: the page is always
- * PAGE_W wide, whatever size it's shown at, so a mark lands on the same word
- * on a phone and on a laptop.
- */
-
 export const PAGE_W = 1000;
 
 export type Mark = { id: string; by: string; p: number; c: string; w: number; hl?: boolean; pts: number[]; at?: number };

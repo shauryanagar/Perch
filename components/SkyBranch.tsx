@@ -4,10 +4,6 @@ import { useMemo } from "react";
 import { useSeed } from "@/lib/seed";
 import { BRANCH_H, BRANCH_VB_W, branchGeometry } from "@/lib/branch";
 
-/**
- * A lone full-bleed branch (no course header or status line), for scenes like
- * onboarding. Children are seated on it with `seat(x)`: feet on the bark.
- */
 export function SkyBranch({
   seedKey,
   className = "",

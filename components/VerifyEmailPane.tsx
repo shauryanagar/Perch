@@ -6,10 +6,6 @@ import { Wobble } from "./Wobble";
 
 export type VerifyReason = "upload" | "second-signup";
 
-/**
- * Calm paper-card verification pane using the same Wobble frame as UnlockPopup.
- * Copy stays lowercase/wry per DESIGN.md, with no red error text or stock icons.
- */
 export function VerifyEmailPane({
   email,
   reason,

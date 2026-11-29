@@ -6,19 +6,6 @@ import { fbDb } from "@/lib/firebase/app";
 import { serverNow } from "./live";
 import { EMPTY_BOARD, type Board } from "./types";
 
-/**
- * The whiteboard, shared.
- *
- * Every stroke, ghost and item (photo, text box) is its own small record at
- * boards/{space}/{kind}/{id}: { o: where it sits in the pile, j: itself as JSON }.
- * Two people drawing at once each add their own record, so nobody's ink is
- * ever overwritten by somebody else's.
- *
- * The rest of the app still thinks of a board as three arrays and changes it
- * with updateBoard(fn). This file turns that into the handful of records that
- * actually changed.
- */
-
 type Kind = "strokes" | "items" | "ghosts";
 const KINDS: Kind[] = ["strokes", "items", "ghosts"];
 type Rec = { o: number; j: string; v: { id: string } };
@@ -51,7 +38,6 @@ function rebuild(s: State) {
   s.board = { strokes: list("strokes"), items: list("items"), ghosts: list("ghosts") } as unknown as Board;
 }
 
-/** A whole board arriving is thousands of events; tell React once. */
 function changed(s: State) {
   s.stale = true;
   if (s.queued) return;

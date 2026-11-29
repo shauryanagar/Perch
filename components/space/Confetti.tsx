@@ -25,10 +25,6 @@ const PALETTE = [
   "#fbf9f5",
 ];
 
-/**
- * Brief, muted confetti burst once when opening a finished branch.
- * Stops and unmounts its loop after ~2.2s so idle tabs cost nothing.
- */
 export function Confetti({ seedKey }: { seedKey: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
@@ -49,7 +45,6 @@ export function Confetti({ seedKey }: { seedKey: string }) {
     canvas.height = Math.round(h * dpr);
     ctx.scale(dpr, dpr);
 
-    // Originate softly near the upper-middle branch area.
     const cx = w * 0.5;
     const cy = Math.min(h * 0.34, 300);
     const flecks: Flecks[] = Array.from({ length: 34 }, (_, i) => {

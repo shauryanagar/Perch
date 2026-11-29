@@ -6,11 +6,9 @@ import { firebaseBackend } from "./firebase";
 import type { AuthBackend, User, UserPrefs } from "./types";
 import { getVerifyCooldownSec, markUserActive, recordVerifyEmailSent } from "./verification";
 
-/** The one place that picks a backend. Screens only ever see the AuthBackend interface. */
 const backend: AuthBackend = firebaseBackend;
 
 type AuthState = {
-  /** False until the saved session has been checked (avoid flashing the wrong screen). */
   ready: boolean;
   user: User | null;
   exists: AuthBackend["exists"];
@@ -21,7 +19,6 @@ type AuthState = {
   saveProfile: (profile: { name: string; color: string }) => Promise<User>;
   updatePrefs: (prefs: UserPrefs) => Promise<User>;
   sendPasswordReset: AuthBackend["sendPasswordReset"];
-  /** Returns true if allowed to upload; otherwise opens the verification pane and returns false. */
   requireVerifiedForUpload: () => boolean;
 };
 
@@ -81,7 +78,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [user, sendVerificationEmail],
   );
 
-  // If a new user did nothing and returned (second sign-up or sign-in), show the pane automatically.
   useEffect(() => {
     if (!user?.verificationRequiredNow) {
       if (!user) autoTriggeredForUid.current = null;
@@ -92,7 +88,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     openVerification("second-signup");
   }, [user, openVerification]);
 
-  // Tick resend cooldown while the pane is open.
   useEffect(() => {
     if (!verifyReason || cooldownSec <= 0) return;
     const t = setTimeout(() => setCooldownSec((s) => Math.max(0, s - 1)), 1000);
@@ -109,7 +104,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return false;
   }, []);
 
-  // Re-check automatically when returning from clicking the link in another tab.
   useEffect(() => {
     if (!verifyReason) return;
     const onFocus = () => {
@@ -158,7 +152,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (prefs: UserPrefs) => {
       if (!user) throw new Error("not signed in");
       const seq = ++prefsSeq.current;
-      // Optimistically apply immediately so UI & 3D birds update without waiting for round-trip.
       setUser((prev) => (prev ? { ...prev, ...prefs } : prev));
       const u = await backend.updatePrefs(user.uid, prefs);
       if (prefsSeq.current === seq) setUser(u);

@@ -1,15 +1,5 @@
 import type { Stroke } from "@/lib/store/types";
 
-/**
- * Whiteboard ink. A dry-erase marker, not a vector pen:
- *  - width breathes with speed (fast strokes run a bit thin, like a marker
- *    skipping) or with real pressure from a stylus,
- *  - ink is a hair translucent, so where strokes cross it reads darker,
- *  - rubbing out leaves the faintest ghost behind, the way real boards do.
- *
- * Points are stored flat as [x, y, widthFactor×100, …] in board units.
- */
-
 export const MARKERS = [
   { name: "blue", hex: "#2c5fbf" },
   { name: "red", hex: "#c63c31" },
@@ -20,7 +10,6 @@ export const MARKERS = [
 export const MARKER_W = 4.2;
 export const ERASER_R = 22;
 
-/** Draw one stroke. `s` = board→canvas scale. */
 export function drawStroke(ctx: CanvasRenderingContext2D, st: { color: string; w: number; pts: number[] }, s: number, alpha = 0.93) {
   const p = st.pts;
   const n = p.length / 3;
@@ -36,7 +25,6 @@ export function drawStroke(ctx: CanvasRenderingContext2D, st: { color: string; w
     ctx.fill();
     return;
   }
-  // Midpoint quadratic smoothing; each piece gets its own width so it can breathe.
   let mx = p[0];
   let my = p[1];
   for (let i = 1; i < n; i++) {
@@ -55,18 +43,12 @@ export function drawStroke(ctx: CanvasRenderingContext2D, st: { color: string; w
   }
 }
 
-/** Width factor ×100 for a new point: stylus pressure if there is any, otherwise speed. */
 export function widthFactor(pointerType: string, pressure: number, speed: number, prev: number) {
   const target =
     pointerType === "pen" && pressure > 0 ? 55 + pressure * 90 : Math.max(72, Math.min(118, 118 - speed * 22));
-  // Smooth it so the line swells and thins gradually.
   return Math.round(prev + (target - prev) * 0.35);
 }
 
-/**
- * Rub out everything within `r` of (x, y). Strokes get split where the eraser
- * passed; what was wiped comes back as `wiped` (to keep as faint ghosts).
- */
 export function eraseAt(strokes: Stroke[], x: number, y: number, r: number) {
   const r2 = r * r;
   let changed = false;
@@ -75,7 +57,6 @@ export function eraseAt(strokes: Stroke[], x: number, y: number, r: number) {
   for (const st of strokes) {
     const p = st.pts;
     const n = p.length / 3;
-    // Quick reject by bounding box.
     let hit = false;
     for (let i = 0; i < n; i++) {
       const dx = p[i * 3] - x;

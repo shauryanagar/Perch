@@ -6,7 +6,6 @@ import { spaceTitle, useNow, usePeople, usePresenceOf } from "@/lib/store/spaces
 import type { Space } from "@/lib/store/types";
 import { shortStatus } from "@/lib/store/views";
 
-/** Your spaces in the desktop sidebar, the open one highlighted (Mac mockups 5/6). */
 export function SpaceList({ spaces, current, me }: { spaces: Space[]; current?: string; me: string }) {
   const people = usePeople();
   const now = useNow(30_000);

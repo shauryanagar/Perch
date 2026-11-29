@@ -6,19 +6,8 @@ import { keptAwake } from "@/lib/awake";
 import { hold } from "@/lib/store/live";
 import { HEARTBEAT_MS, heartbeat, isSitting, presencePath, readPresence, reapStale, useSpaces } from "@/lib/store/spaces";
 
-/**
- * Away this long (tab hidden, or no mouse, touch, scroll or keys) and your
- * bird nods off. Short on purpose: the timer is what's generous, and a bird
- * that's awake should mean someone's actually there. Talking, or listening
- * to someone, counts as being there (lib/awake.ts).
- */
 const NAP_MS = 60_000;
 
-/**
- * Keeps you on the branch while you're sitting, wherever you are in the app
- * (it lives in the root layout, so opening the study tab doesn't stand you up).
- * Banks your time every beat. Also stands up anyone whose laptop lid closed.
- */
 export function Heartbeat() {
   const { user } = useAuth();
   const spaces = useSpaces(user?.uid);
@@ -28,7 +17,6 @@ export function Heartbeat() {
   useEffect(() => {
     if (!me) return;
     const list = ids ? ids.split(",") : [];
-    // Keep every branch's presence live, whichever page you're on.
     const release = list.map((id) => hold(presencePath(id)));
     reapStale(list);
 
@@ -45,7 +33,6 @@ export function Heartbeat() {
         if (isSitting(readPresence(id)[me])) heartbeat(id, me, asleep);
       }
     };
-    // Nod off right on the minute, not up to a heartbeat late.
     let nap: ReturnType<typeof setTimeout> | null = null;
     const planNap = () => {
       if (nap) clearTimeout(nap);
@@ -58,7 +45,7 @@ export function Heartbeat() {
     const onInput = () => {
       lastInput = Date.now();
       planNap();
-      if (asleep) beat(); // wake straight away, not on the next tick
+      if (asleep) beat();
     };
     const onVis = () => {
       hiddenAt = document.hidden ? Date.now() : 0;

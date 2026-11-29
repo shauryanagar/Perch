@@ -5,27 +5,19 @@ import { useSeed } from "@/lib/seed";
 import { jitteredDashes, wobble, wobbleRotation } from "@/lib/wobble";
 
 type Props = {
-  /** Stable key for this element; combined with the viewer seed. */
   seedKey: string;
   fill?: string;
   stroke?: string;
   strokeWidth?: number;
-  /** [dash, gap] in px. Each dash gets jittered. */
   dashed?: [number, number];
   roughness?: number;
-  /** Corner radius in px; leave out for a pill. */
   radius?: number;
   tilt?: number;
-  /** Rough width used for tilt (kept fixed so server and client agree). */
+  /** Fixed width estimate so SSR and client tilt match. */
   estWidth?: number;
   className?: string;
 };
 
-/**
- * Hand-drawn pill/circle that fills its positioned parent.
- * Before it's measured (server render, first paint) it falls back to a plain
- * CSS pill with the same tilt, so hydration never jumps visibly.
- */
 export function Wobble({
   seedKey,
   fill = "none",

@@ -17,10 +17,6 @@ import { Wobble } from "@/components/Wobble";
 const isReducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/**
- * Beat 1 only: open winter sky, single branch, your bird flies down and lands.
- * Once named, the user enters the real /study tab with full navigation.
- */
 export function GeneralOnboarding({ user }: { user: User }) {
   const auth = useAuth();
   const router = useRouter();

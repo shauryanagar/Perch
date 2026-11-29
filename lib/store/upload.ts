@@ -5,7 +5,6 @@ import { hangUp, newId } from "./spaces";
 import type { HungFile } from "./types";
 
 const MAX_MB = 8;
-/** An .apkg is boiled down before it goes up, so it can start out bigger. */
 const MAX_APKG_MB = 150;
 
 export const FILE_KIND_LABEL: Record<HungFile["kind"], string> = {

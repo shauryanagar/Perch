@@ -22,7 +22,6 @@ import { Branch } from "./Branch";
 import { PillButton } from "./PillButton";
 import { SkyBranch } from "./SkyBranch";
 
-/** Finished branches within their 30-day retention window, most recent first. */
 export function ArchiveScreen({ user, onSignOut }: { user: User & { name: string }; onSignOut: () => void }) {
   const router = useRouter();
   const archived = useArchivedSpaces(user.uid);

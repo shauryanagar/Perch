@@ -16,7 +16,6 @@ import { SkyBranch } from "./SkyBranch";
 import { TextField } from "./TextField";
 import { DuePicker } from "./space/DuePicker";
 
-/** The study tab: every active space you're in, as a branch, soonest deadline first. */
 export function StudyScreen({ user, onSignOut }: { user: User & { name: string }; onSignOut: () => void }) {
   const router = useRouter();
   const spaces = useSpaces(user.uid);
@@ -37,7 +36,6 @@ export function StudyScreen({ user, onSignOut }: { user: User & { name: string }
         const presence = readPresence(s.id);
         const sitters = sittersOf(s, presence, now);
         const st = statusLine(s, presence, people, sessions, me, now);
-        // Spread out along the branch; on phones they need more room each.
         return {
           id: s.id,
           href: `/space/${s.id}`,

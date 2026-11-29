@@ -5,13 +5,6 @@ import { joinNames } from "@/lib/store/views";
 import { mmss, type Voice } from "@/lib/voice/useVoice";
 import { PillButton } from "@/components/PillButton";
 
-/**
- * Talk and Chat, side by side (mockup 6). Talk is one switch: live if
- * someone's on the branch to hear it, a voice note if nobody is. The line
- * underneath always says which, before you open your mouth.
- */
-
-/** Drawn by hand, like the chevron: a mic with a slightly lazy stand. Not from an icon set. */
 export function Mic({ size = 22 }: { size?: number }) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden>
@@ -29,7 +22,6 @@ export function Mic({ size = 22 }: { size?: number }) {
 
 const names = (uids: string[], people: Record<string, User>) => joinNames(uids.map((u) => people[u]?.name ?? "Someone"));
 
-/** What Talk would do right now, in a sentence. Shared with the chat panel. */
 export function voiceLine(v: Voice, people: Record<string, User>): { text: string; long?: string } {
   if (v.error === "mic") return { text: "Perch can't get at your mic. The browser has to allow it." };
   if (v.error === "send") return { text: "That note didn't make it. Try again?" };

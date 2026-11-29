@@ -1,41 +1,21 @@
-/**
- * Reading an Anki deck (.apkg) in the browser. No server, nothing sent.
- *
- * An .apkg is a zip: a SQLite collection, a "media" list, and the media files
- * named 0, 1, 2… There are three generations of it:
- *   collection.anki2 / .anki21   plain SQLite, note types as JSON in col.models
- *   collection.anki21b           zstd-compressed SQLite, note types in their own
- *                                tables with protobuf configs; media list and files
- *                                zstd-compressed too (Anki 2.1.50+ "latest" export)
- * A 21b export also carries a dummy collection.anki2 that just says "please
- * update Anki", so the newest one present wins.
- *
- * Cards come out as rendered HTML, front and back, the way Anki would show
- * them (templates, cloze, {{FrontSide}}), minus sound and scripts. Images
- * stay as file names; packing them in is lib/deck/pack.ts's job.
- */
+// Browser-side .apkg parser supporting legacy (.anki2/.anki21) and zstd (.anki21b) exports.
 
 import { unzipSync } from "fflate";
 import { decompress as unzstd } from "fzstd";
 import type { Database, SqlJsStatic } from "sql.js";
 
 export type RawCard = {
-  /** Question side. */
   q: string;
-  /** Answer side, without the front (for the list). */
   a: string;
-  /** True when the answer template repeats the front above a line, as most do. */
   f: boolean;
 };
 
 export type RawDeck = {
   name: string;
   cards: RawCard[];
-  /** Media file name → bytes, only the ones a card shows. */
   media: Map<string, Uint8Array>;
 };
 
-/** Enough for any real deck; stops a huge one from freezing the tab. */
 export const MAX_CARDS = 5000;
 const MAX_ZIP_BYTES = 260 * 1024 * 1024;
 const MAX_TMPL_LEN = 20_000;
@@ -100,7 +80,6 @@ export async function readApkg(bytes: Uint8Array, loadSql: () => Promise<SqlJsSt
         cloze: nt.cloze ? ord + 1 : 0,
       };
       const q = clean(render(tmpl.qfmt, { ...ctx, side: "q", front: "" }));
-      // Cloze cards with no deletion for this number are empty in Anki too.
       if (nt.cloze && !new RegExp(`\\{\\{c${ord + 1}::`).test(Object.values(fields).join(""))) continue;
       if (!stripTags(q).trim() && !/<img/i.test(q)) continue;
       const f = /\{\{\s*FrontSide\s*\}\}/.test(tmpl.afmt);
@@ -110,7 +89,6 @@ export async function readApkg(bytes: Uint8Array, loadSql: () => Promise<SqlJsSt
     }
     if (!cards.length) throw new Error("empty");
 
-    // The deck's name: the one most cards are in, its last part.
     const top = [...deckCount.entries()].sort((x, y) => y[1] - x[1])[0]?.[0];
     const name = (top && top !== "Default" ? top.split("::").pop()! : fallbackName).slice(0, 40);
     return { name, cards, media: readMedia(zip, used) };

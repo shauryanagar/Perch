@@ -12,11 +12,6 @@ import { SkyBranch } from "@/components/SkyBranch";
 import { rng } from "@/lib/random";
 import { useSeed } from "@/lib/seed";
 
-/**
- * "that's a night": the card you get when you fly off (Mac mockup 8).
- * Who you overlapped with, how long, and the day's berry. Made to be sent.
- */
-
 const COUNT = ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven"];
 
 export function SessionOver({

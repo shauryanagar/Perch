@@ -3,19 +3,6 @@
 import { get, ref, set } from "firebase/database";
 import { fbDb } from "@/lib/firebase/app";
 
-/**
- * Files, photos and voice notes. They live in the Realtime Database under
- * blobs/{space}/{id}, cut into pieces small enough to send without stalling
- * the connection, and only people on that branch can read them.
- *
- * (Firebase Storage is the natural home for these, but it needs a paid plan.
- * Moving there later means changing this file and nothing else.)
- *
- * Whatever this browser has already fetched or sent is kept in IndexedDB, so
- * a photo on the board is downloaded once, not on every visit.
- */
-
-/** Bytes per piece, before base64 (which makes it a third bigger). */
 const PIECE = 240 * 1024;
 const MAX_CHUNKS = 64;
 const DB = "perch-blobs";

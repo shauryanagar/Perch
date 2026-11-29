@@ -29,7 +29,6 @@ const TIER: Record<1 | 2 | 3, { planks: number; plankH: number; delayMs: number 
 
 const VB_W = 104;
 
-/** Seeded rough-cut wooden plank with jagged split ends (flat on tucked inner seams so no sky shows through). */
 function plankPaths(seed: string, h: number, opts: { leftFlat?: boolean; rightFlat?: boolean } = {}) {
   const r = rng(seed);
   const f = (n: number) => n.toFixed(1);
@@ -39,14 +38,12 @@ function plankPaths(seed: string, h: number, opts: { leftFlat?: boolean; rightFl
   const yB = h - 0.4;
   const pts: [number, number][] = [];
 
-  // Top edge: slight organic grain wave.
   const topN = 6;
   for (let i = 0; i <= topN; i++) {
     const t = i / topN;
     pts.push([xL + (xR - xL) * t, yT + r.range(-0.4, 0.5)]);
   }
 
-  // Right edge: jagged split-wood teeth unless tucked behind the center tier.
   if (!opts.rightFlat) {
     const teethR = h > 15 ? 4 : 3;
     for (let i = 1; i < teethR; i++) {
@@ -56,13 +53,11 @@ function plankPaths(seed: string, h: number, opts: { leftFlat?: boolean; rightFl
     }
   }
 
-  // Bottom edge.
   for (let i = topN; i >= 0; i--) {
     const t = i / topN;
     pts.push([xL + (xR - xL) * t, yB + r.range(-0.5, 0.4)]);
   }
 
-  // Left edge: jagged split-wood teeth unless tucked behind the center tier.
   if (!opts.leftFlat) {
     const teethL = h > 15 ? 4 : 3;
     for (let i = teethL - 1; i >= 1; i--) {
@@ -73,7 +68,6 @@ function plankPaths(seed: string, h: number, opts: { leftFlat?: boolean; rightFl
   }
 
   const d = `M${pts.map(([x, y]) => `${f(x)} ${f(y)}`).join("L")}Z`;
-  // A subtle inner bark grain line.
   const gy = yT + (yB - yT) * r.range(0.35, 0.65);
   const gx0 = r.range(14, 28);
   const gx1 = r.range(64, 86);

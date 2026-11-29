@@ -11,15 +11,6 @@ import { peek, rewatch, serverNow, useLoaded, usePath, usePaths } from "./live";
 import { recordStudyLog } from "./stats";
 import { MAX_BIRDS, type HungFile, type Presence, type Sitting, type Space } from "./types";
 
-/**
- * Everything about spaces: making one, joining from a link, sitting down,
- * the time each person's spent on the branch, and hung-up files.
- * Backed by the Realtime Database (see lib/store/types.ts for the layout).
- *
- * Writes show up in this tab at once and reach everyone else a moment later.
- */
-
-/** No heartbeat for this long = they closed the lid. Generous, because hidden tabs only tick once a minute. */
 export const STALE_MS = 150_000;
 export const HEARTBEAT_MS = 15_000;
 
@@ -29,7 +20,6 @@ const P = {
   code: (code: string) => `codes/${code}`,
   presence: (id: string) => `presence/${id}`,
   totals: (id: string) => `totals/${id}`,
-  // The last few hundred sittings are plenty for "nobody since Monday" and the week's dots.
   sessions: (id: string) => `sessions/${id}?by=end&last=400`,
   files: (id: string) => `files/${id}`,
 };

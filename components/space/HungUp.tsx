@@ -8,10 +8,6 @@ import type { HungFile } from "@/lib/store/types";
 import { useSeed } from "@/lib/seed";
 import { rng } from "@/lib/random";
 
-/**
- * "hung up": the files for this deadline, pegged to a little line like notes
- * on a string. Tap one to read it (and snip from it). The dashed one hangs a new file.
- */
 export function HungUp({
   spaceId,
   me,

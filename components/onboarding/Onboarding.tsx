@@ -17,27 +17,18 @@ import { TextField } from "@/components/TextField";
 import { Wobble } from "@/components/Wobble";
 import { GeneralOnboarding } from "./GeneralOnboarding";
 
-/**
- * Sign in / sign up, the bird landing, and naming it: one scene on one branch.
- *
- * Visitors arriving via a friend link or QR code (?next=/s/... or ?next=/space/...)
- * take the fast branch-join path directly to their friend's branch.
- * General users who sign up directly enter the 4-beat onboarding flow.
- */
+/** Sign in / sign up, bird landing, and naming: direct join via ?next= or 4-beat onboarding. */
 
 type Step = "email" | "password" | "create" | "intro" | "name" | "beats";
 
 const FLIGHT_MS = 1500;
-const TRAIL_MS = 450; // the dotted path draws in first, then the bird follows it
+const TRAIL_MS = 450;
 const FLIGHT_DELAY = 300;
 
-/** Where your bird sits: centred over the form (phone/tablet), or left of the card (desktop). */
 const SEAT_NARROW = 0.47;
 const SEAT_WIDE = 0.27;
 
-/** Loose on purpose: the real check is whether Firebase will take it. */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-/** Perch started at Waterloo. Anyone's welcome; geese get a nod. */
 const isGoose = (email: string) => /@(?:[a-z0-9-]+\.)*uwaterloo\.ca$/.test(email);
 
 const finePointer = () => typeof window !== "undefined" && window.matchMedia("(pointer: fine)").matches;
@@ -46,12 +37,10 @@ const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("
 export function Onboarding() {
   const auth = useAuth();
   const router = useRouter();
-  // Came from a friend's link or QR code? Go back there once you're set up. Only same-site paths.
   const nextParam = useSearchParams().get("next");
   const isInviteFlow = !!(nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//"));
   const next = isInviteFlow ? nextParam! : "/study";
 
-  // Where to start depends on the saved session, so wait for it.
   const [step, setStep] = useState<Step | null>(null);
   useEffect(() => {
     if (!auth.ready || step) return;
@@ -89,7 +78,6 @@ export function Onboarding() {
     setStep(s);
   };
 
-  // ── email ──
   const onEmailChange = (v: string) => {
     setEmail(v.trim().toLowerCase());
     setError(null);
@@ -138,7 +126,6 @@ export function Onboarding() {
     }
   };
 
-  // ── password / create ──
   const submitPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!password) return setError(step === "create" ? "Pick something, at least 8 characters." : "That's empty.");
@@ -155,7 +142,7 @@ export function Onboarding() {
       }
     } catch (err) {
       const code = err instanceof AuthError ? err.code : null;
-      // The "been here before?" marker can be missing (an address the database can't key). Firebase knows better.
+      // Database keys skip unkeyable email characters; Firebase Auth catches duplicates.
       if (code === "email-taken") {
         setStep("password");
         return setError("You've been here before. Your password?");
@@ -362,12 +349,10 @@ export function Onboarding() {
 
   return (
     <main ref={mainRef} className="onb" data-step={step}>
-      {/* ── corner: back (password) / small logo (once the big one has gone) ── */}
       <div className="onb-bar">
         {(step === "password" || step === "create") && (
           <button type="button" className="onb-back" onClick={back} aria-label="Back to email">
             <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden>
-              {/* Drawn, not an icon font: a single slightly uneven stroke. */}
               <path d="M15.2 4.6 L8.1 11.8 L15.6 19.3" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>
@@ -375,9 +360,7 @@ export function Onboarding() {
         {step === "name" && <span className="hand onb-logo-sm">perch</span>}
       </div>
 
-      {/* ── above the branch ── */}
       <div className="onb-top">
-        {/* On the way out, the big logo drifts off to the left as the bird arrives (see .onb-hello in CSS). */}
         <Layer on={isAuth} className="onb-hello">
           <div className="hand onb-logo">perch</div>
           <p className="onb-tag">{tagline}</p>
@@ -391,7 +374,6 @@ export function Onboarding() {
         </Layer>
       </div>
 
-      {/* ── the forms: a card on the branch (desktop) or below it (tablet, phone) ── */}
       <div className="onb-forms">
         <Layer on={step === "email"}>
           <Card seedKey="email">
@@ -446,7 +428,6 @@ export function Onboarding() {
           <Card seedKey="password">
             <form onSubmit={submitPassword} noValidate>
               <p className="onb-email">{email}</p>
-              {/* Lets password managers save the full address with the password. */}
               <input type="email" name="username" autoComplete="username" value={email} readOnly hidden />
               <label htmlFor="password" className="hand onb-label">
                 {step === "create" ? "pick a password" : "password"}
@@ -569,14 +550,12 @@ export function Onboarding() {
         </Layer>
       </div>
 
-      {/* ── the branch, and your bird on it ── */}
       <SkyBranch seedKey="onboarding" className="onb-branch">
         {(seat) =>
           showBird && (
             <div
               ref={seatRef}
               className="onb-seat"
-              // Feet on the bark at both seats; CSS picks narrow (centred) or wide (left of the card).
               style={
                 {
                   "--seat-n-x": seat(SEAT_NARROW).left,
@@ -594,7 +573,6 @@ export function Onboarding() {
         }
       </SkyBranch>
 
-      {/* ── below the branch (desktop) ── */}
       <div className="onb-below">
         <Layer on={isAuth}>
           <p className="onb-oss">

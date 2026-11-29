@@ -11,7 +11,7 @@
   --paper: #ffffff;
 
   --pad: 48px;
-  --bird-u: 66px; /* one bird-body width */
+  --bird-u: 66px;
 }
 
 * {
@@ -41,7 +41,7 @@ button {
   font-weight: 400;
 }
 
-/* ───────── scene layers ───────── */
+/* scene layers */
 
 .sky {
   position: fixed;
@@ -63,7 +63,7 @@ button {
   min-height: 100vh;
 }
 
-/* ───────── pill buttons ───────── */
+/* pill buttons */
 
 .pill {
   position: relative;
@@ -108,7 +108,7 @@ button {
   border-radius: 9999px;
 }
 
-/* ───────── sidebar (desktop) ───────── */
+/* sidebar */
 
 .sidebar {
   position: sticky;
@@ -161,7 +161,7 @@ button {
   width: 100%;
 }
 
-/* ───────── tabs ───────── */
+/* tabs */
 
 .tabs {
   display: flex;
@@ -190,7 +190,7 @@ button {
   position: relative;
 }
 
-/* ───────── main ───────── */
+/* main */
 
 .main {
   flex: 1;
@@ -222,7 +222,7 @@ button {
   display: none;
 }
 
-/* ───────── a space (one branch) ───────── */
+/* space branch */
 
 .space {
   margin-bottom: 26px;
@@ -274,7 +274,7 @@ button {
   position: relative;
   width: calc(var(--bird-u) * 2.7);
   height: calc(var(--bird-u) * 1.9);
-  /* Feet sit 0.28u above the box bottom, so belly fluff and toes can hang over the branch. */
+  /* Offset 0.28u from bottom so belly fluff and toes overlap the branch. */
   transform: translate(-50%, calc(var(--bird-u) * 0.28));
 }
 
@@ -400,7 +400,7 @@ button {
   white-space: pre;
 }
 
-/* ───────── bottom bar (tablet + phone) ───────── */
+/* bottom bar */
 
 .bottombar {
   display: none;
@@ -477,7 +477,6 @@ button {
     font-size: 22px;
   }
 
-  /* Same pill bar as tablet, just tighter. */
   .tabs-bottom {
     justify-content: space-around;
     gap: 0;
@@ -488,7 +487,7 @@ button {
   }
 }
 
-/* ───────── shared bits ───────── */
+/* shared */
 
 .sr-only {
   position: absolute;
@@ -508,7 +507,6 @@ button {
   transform: none;
 }
 
-/* Hand-drawn input: the Wobble draws the outline, the <input> sits straight on top. */
 .field {
   position: relative;
   height: 56px;
@@ -544,8 +542,7 @@ button {
   pointer-events: none;
 }
 
-/* Focus: the drawn outline itself goes bolder. (An offset ring right next to
-   an outline read as a doubled line.) */
+/* Bolder outline on focus instead of an offset ring. */
 .field:focus-within path {
   stroke-width: 3.4px;
 }
@@ -554,7 +551,6 @@ button {
   border-width: 3.4px !important;
 }
 
-/* A card that sits on the branch. Only has paper on desktop (see the ≥1100 block). */
 .card {
   position: relative;
 }
@@ -567,32 +563,16 @@ button {
   position: relative;
 }
 
-/* A lone branch, full-bleed. */
 .sky-branch {
   position: relative;
   margin: 0 calc(-1 * var(--pad));
 }
 
-/* ───────── onboarding ───────── */
+/* onboarding */
 
-/*
- * One grid, four areas. The branch row never moves between steps: each area
- * stacks its step layers in one cell, so the cell is always as tall as its
- * tallest step.
- *
- *   phone / tablet          desktop
- *   ┌──────────┐            ┌─────────────┬───────┐
- *   │ top      │            │ top         │ forms │  ← card sits on the branch
- *   ├──────────┤            ├─────────────┴───────┤
- *   │ branch   │            │ branch              │
- *   ├──────────┤            ├─────────────────────┤
- *   │ forms    │            │ below               │
- *   │ below    │            └─────────────────────┘
- *   └──────────┘
- */
 .onb {
   --pad: 28px;
-  --hero-u: clamp(96px, 30vw, 140px); /* bird-body width for the big onboarding bird */
+  --hero-u: clamp(96px, 30vw, 140px);
   position: relative;
   z-index: 2;
   min-height: 100vh;
@@ -602,7 +582,7 @@ button {
   grid-template-rows: auto auto auto 1fr;
   grid-template-areas: "top" "branch" "forms" "below";
   padding: 0 var(--pad) calc(32px + env(safe-area-inset-bottom));
-  overflow-x: hidden; /* the bird starts off-screen right */
+  overflow-x: hidden;
   overflow-x: clip;
 }
 
@@ -619,7 +599,7 @@ button {
 .layer[data-on="true"] {
   opacity: 1;
   visibility: visible;
-  /* Let the outgoing step fade first, then come in. */
+
   transition:
     opacity 380ms ease 180ms,
     visibility 0s linear 0s;
@@ -632,7 +612,6 @@ button {
   }
 }
 
-/* corner: back chevron / small logo */
 .onb-bar {
   position: absolute;
   z-index: 3;
@@ -666,11 +645,10 @@ button {
   line-height: 1;
 }
 
-/* above the branch */
 .onb-top {
   grid-area: top;
   display: grid;
-  /* Branch at ~45% down on phones, like the mockups. */
+
   min-height: clamp(300px, calc(46svh - 20px), 430px);
   position: relative;
 }
@@ -682,11 +660,10 @@ button {
 
 .onb-logo {
   font-size: 104px;
-  /* Taller line box than the font so the "p" descender clears the tagline
-     (in the mockups it runs into it). */
+  /* Extra line-height so the "p" descender clears the tagline. */
   line-height: 1.32;
   color: var(--ink);
-  margin-left: -0.04em; /* optical: the p's bowl, not its stem, lines up */
+  margin-left: -0.04em;
 }
 
 .onb-tag {
@@ -716,7 +693,6 @@ button {
   text-decoration-color: var(--ink);
 }
 
-/* As the bird arrives, the big logo drifts off to the left and fades. */
 .onb[data-step="intro"] .onb-hello {
   transition:
     opacity 1.5s ease,
@@ -742,7 +718,7 @@ button {
 .onb-yours {
   align-self: start;
   padding-top: calc(56px + env(safe-area-inset-top));
-  /* Leave room for the bird standing on the branch. */
+
   padding-bottom: calc(var(--hero-u) * 1.3);
 }
 
@@ -766,7 +742,6 @@ button {
   color: var(--text);
 }
 
-/* the branch + bird */
 .onb-branch {
   grid-area: branch;
   z-index: 1;
@@ -821,7 +796,6 @@ button {
   to { opacity: 0; }
 }
 
-/* forms (below the branch on phone/tablet) */
 .onb-forms {
   grid-area: forms;
   display: grid;
@@ -844,7 +818,7 @@ button {
 }
 
 .onb-hint.is-error {
-  /* Not red: red means "someone's here". Errors are just firmer ink. */
+
   color: var(--ink);
   font-weight: 800;
 }
@@ -938,7 +912,6 @@ button {
   color: var(--text);
 }
 
-/* tail colour swatches */
 .onb-forms .swatches + .onb-cta {
   margin-top: 40px;
 }
@@ -950,7 +923,7 @@ button {
 .swatches {
   display: flex;
   gap: 12px;
-  padding: 6px; /* room for the selected ring */
+  padding: 6px;
   margin: -6px;
 }
 
@@ -970,7 +943,7 @@ button {
 }
 
 .swatch:has(input:checked) > span:not(.swatch-ring):not(.sr-only) {
-  /* the colour disc shrinks a touch inside its ring, like the mockups */
+
   inset: 3px !important;
 }
 
@@ -979,7 +952,6 @@ button {
   outline-offset: 8px;
 }
 
-/* below the branch: desktop caption only */
 .onb-below {
   grid-area: below;
   display: grid;
@@ -996,10 +968,9 @@ button {
   color: var(--ink);
 }
 
-/* ── tablet ── */
 @media (min-width: 700px) {
   .onb {
-    /* vw, not %: the full-bleed branch reuses --pad as a negative margin, where % means something else. */
+    /* vw instead of % because .branch-full reuses --pad as negative margin. */
     --pad: max(48px, calc((100vw - 540px) / 2));
     --hero-u: clamp(130px, 21vw, 190px);
   }
@@ -1081,7 +1052,6 @@ button {
   }
 }
 
-/* ── desktop: form becomes a card sitting on the branch ── */
 @media (min-width: 1100px) {
   .onb {
     --pad: clamp(56px, 8vw, 150px);
@@ -1104,7 +1074,7 @@ button {
   }
 
   .onb-top {
-    /* Branch at ~60% down, like the mockups. */
+
     min-height: calc(61svh - 20px);
   }
 
@@ -1141,7 +1111,7 @@ button {
   .onb-forms {
     align-self: end;
     padding: 40px 0 0;
-    /* Sink the card onto the bark, as if it's resting there. */
+
     margin-bottom: -20px;
     position: relative;
     z-index: 2;
@@ -1194,7 +1164,6 @@ button {
   }
 }
 
-/* Short laptop screens: don't let the card crowd the top. */
 @media (min-width: 1100px) and (max-height: 760px) {
   .onb-hello {
     padding-bottom: 56px;
@@ -1205,14 +1174,14 @@ button {
   }
 }
 
-/* ───────── study: empty state + sign out ───────── */
+/* study empty state */
 
 .space-empty {
   margin-top: 0;
 }
 
 .branch-bare {
-  /* Same air above the bark as a branch with birds on it: room for someone to land. */
+
   margin-top: 120px;
 }
 
@@ -1261,7 +1230,7 @@ button {
   }
 }
 
-/* ═════════════════════ spaces ═════════════════════ */
+/* spaces */
 
 body.no-scroll {
   overflow: hidden;
@@ -1275,7 +1244,6 @@ body.no-scroll {
   color: var(--ink);
 }
 
-/* Sidebar middle: the week (home) or your spaces (inside a space). */
 .side-mid {
   flex: 1;
   min-height: 0;
@@ -1290,7 +1258,7 @@ body.no-scroll {
   padding-bottom: 40px;
 }
 
-/* ───────── chips (small hand-drawn toggles) ───────── */
+/* chips */
 
 .chip {
   position: relative;
@@ -1331,7 +1299,7 @@ body.no-scroll {
   border-radius: 9999px;
 }
 
-/* ───────── your spaces, in the sidebar ───────── */
+/* sidebar spaces */
 
 .space-list {
   display: flex;
@@ -1396,11 +1364,11 @@ body.no-scroll {
   text-underline-offset: 4px;
 }
 
-/* ───────── birds + seats on a branch ───────── */
+/* perchers */
 
 .perchers-branch {
   margin-top: calc(var(--bird-u) * 1.75);
-  margin-bottom: 76px; /* room for the names */
+  margin-bottom: 76px;
 }
 
 .pchr {
@@ -1479,8 +1447,6 @@ body.no-scroll {
   }
 }
 
-/* ───────── shared section bits ───────── */
-
 .sec-title {
   margin: 0 0 14px;
   font-size: 34px;
@@ -1493,7 +1459,6 @@ body.no-scroll {
   font-size: 15px;
 }
 
-/* The white sheet with a gently curved top, under the branch (mockups 5, 6). */
 .sheet {
   position: relative;
   margin: 0 calc(-1 * var(--pad));
@@ -1503,7 +1468,7 @@ body.no-scroll {
   min-height: 40vh;
 }
 
-/* ───────── a space, before you sit (mockup 5) ───────── */
+/* space preview */
 
 .sp-main {
   display: flex;
@@ -1512,7 +1477,6 @@ body.no-scroll {
   padding-bottom: 0 !important;
 }
 
-/* The sheet runs to the bottom of the screen. */
 .sp-main > .sheet {
   flex: 1;
 }
@@ -1597,7 +1561,7 @@ body.no-scroll {
   color: var(--ink);
 }
 
-/* ───────── sitting (mockup 6) ───────── */
+/* sitting */
 
 .sit-head {
   position: relative;
@@ -1621,7 +1585,7 @@ body.no-scroll {
 
 .sit-branch {
   --bird-u: 58px;
-  /* Bark just under the timer; the birds stand up into the timer's row, to its right. */
+
   margin-top: calc(var(--bird-u) * 1.75 - 64px);
   margin-bottom: 64px;
 }
@@ -1643,7 +1607,6 @@ body.no-scroll {
   width: 100%;
 }
 
-/* Desktop: sidebar | board | right panel. */
 @media (min-width: 1100px) {
   .shell-sitting .main {
     padding: 28px 32px 32px;
@@ -1671,7 +1634,6 @@ body.no-scroll {
   }
 }
 
-/* Tablet */
 @media (max-width: 1099px) {
   .sp-back {
     display: grid;
@@ -1683,7 +1645,7 @@ body.no-scroll {
   }
 
   .sp-bring {
-    /* Back in the flow, but still relative: the hand-drawn outline is positioned against it. */
+
     position: relative;
     top: auto;
     right: auto;
@@ -1698,10 +1660,8 @@ body.no-scroll {
     gap: 40px;
   }
 
-
 }
 
-/* Phone */
 @media (max-width: 699px) {
   .sp-title {
     font-size: 34px;
@@ -1759,7 +1719,7 @@ body.no-scroll {
   }
 }
 
-/* ───────── the whiteboard ───────── */
+/* whiteboard */
 
 .wb {
   display: grid;
@@ -1804,7 +1764,6 @@ body.no-scroll {
   display: block;
 }
 
-/* Your window onto the board. Zoomed out past the board's edge, you see the wall. */
 .wb-surface {
   position: relative;
   width: 100%;
@@ -1820,7 +1779,6 @@ body.no-scroll {
   -webkit-touch-callout: none;
 }
 
-/* The board itself, in board units, moved and scaled by your camera. */
 .wb-world {
   position: absolute;
   left: 0;
@@ -1874,8 +1832,7 @@ body.no-scroll {
   z-index: 3;
 }
 
-/* Taped-up photos and snips: under the ink (you write over them), tape on top.
-   Handles are sized in screen pixels (÷ zoom) so they stay grabbable at any zoom. */
+/* Handles scale by 1/zoom to stay grabbable at any zoom. */
 .wb-photo {
   position: absolute;
   background: #fff;
@@ -1961,7 +1918,6 @@ body.no-scroll {
   }
 }
 
-/* Text boxes. Hand-lettered like everything else written on the board. */
 .wb-text {
   position: absolute;
   width: max-content;
@@ -2007,8 +1963,7 @@ body.no-scroll {
 }
 
 .wb-text-body b {
-  /* Patrick Hand has one weight, so the browser thickens it: reads as a marker pressed harder.
-     (Must stay ≥600: the editor decides "is this bold?" from the computed weight.) */
+  /* Keep >= 600 so the editor detects bold from computed font-weight. */
   font-weight: 700;
 }
 
@@ -2053,7 +2008,6 @@ body.no-scroll {
   border-radius: 2px;
 }
 
-/* Someone else is typing in it: their colour around it, their name above. */
 .wb-text.is-locked {
   outline: calc(1.5px / var(--k)) dashed var(--who, var(--ink-soft));
   outline-offset: calc(8px / var(--k));
@@ -2113,7 +2067,6 @@ body.no-scroll {
   background: rgba(75, 64, 60, 0.45);
 }
 
-/* While you type, the tools become the text formatting you'd find in a doc. */
 .wb-format {
   gap: 4px;
 }
@@ -2171,7 +2124,6 @@ body.no-scroll {
   font-weight: 800;
 }
 
-/* zoom: −  120%  +  middle */
 .wb-zoom {
   position: absolute;
   z-index: 7;
@@ -2223,7 +2175,6 @@ body.no-scroll {
   font-variant-numeric: tabular-nums;
 }
 
-/* What you can do, written faintly on a clean board. Gone once there's anything on it. */
 .wb-hint {
   position: absolute;
   z-index: 4;
@@ -2283,7 +2234,6 @@ body.no-scroll {
   100% { opacity: 0; transform: translateY(-8px) rotate(-2deg); }
 }
 
-/* marker picker */
 .wb-color-wrap {
   position: relative;
 }
@@ -2343,7 +2293,6 @@ body.no-scroll {
   outline-offset: 3px;
 }
 
-/* phone: tools under the board, like the mockup (formatting goes on top, above the keyboard) */
 @media (max-width: 699px) {
   .wb-panel {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -2394,7 +2343,7 @@ body.no-scroll {
   }
 }
 
-/* ── full screen: the whole screen is the board; the tools float on it ── */
+/* full-screen whiteboard */
 .big-board {
   position: fixed;
   inset: 0;
@@ -2472,7 +2421,6 @@ body.no-scroll {
   bottom: calc(20px + env(safe-area-inset-bottom));
 }
 
-/* Everyone's still right there: their birds sit along the bottom corner of the board. */
 .big-perch {
   --bird-u: 38px;
   position: absolute;
@@ -2534,8 +2482,7 @@ body.no-scroll {
   }
 }
 
-
-/* ── the doc view: the board's typed words as one page ── */
+/* doc view */
 .wb-doc-wrap {
   grid-area: fit;
   position: relative;
@@ -2574,7 +2521,6 @@ body.no-scroll {
   line-height: 1.2;
 }
 
-/* Each box from the board is a stretch of the page; its marker colour shows down the margin while you're in it. */
 .wb-doc-block {
   position: relative;
   margin-left: -19px;
@@ -2648,7 +2594,7 @@ body.no-scroll {
 }
 
 @media (max-width: 699px) {
-  /* A page needs height to be readable; the board's 16:10 is a slot on a phone. */
+
   .wb-doc {
     aspect-ratio: 4 / 5;
     padding: 14px 10px;
@@ -2670,7 +2616,6 @@ body.no-scroll {
   }
 }
 
-/* Full screen doc: the page in the middle of the screen, scrolling under the floating tools. */
 .wb-big .wb-doc-wrap {
   position: absolute;
   inset: 0;
@@ -2696,7 +2641,7 @@ body.no-scroll {
   }
 }
 
-/* ───────── hung up ───────── */
+/* hung up */
 
 .hung-line {
   position: relative;
@@ -2727,7 +2672,6 @@ body.no-scroll {
   transform-origin: 50% -14px;
 }
 
-/* the little string each card hangs from */
 .hung-cards li::before {
   content: "";
   position: absolute;
@@ -2795,7 +2739,7 @@ body.no-scroll {
   font-weight: 800;
 }
 
-/* ───────── points ───────── */
+/* points */
 
 .points-head {
   display: flex;
@@ -2875,7 +2819,7 @@ body.no-scroll {
   color: var(--ink-soft);
 }
 
-/* ───────── reading a hung-up file ───────── */
+/* reader */
 
 .reader-scrim {
   position: fixed;
@@ -3012,7 +2956,7 @@ body.no-scroll {
   color: var(--text);
 }
 
-/* PDFs: wider than the reader once zoomed, so pages centre with margins, not align-items (which would cut off the left). */
+/* Center with margin rather than align-items so zoomed pages do not clip left. */
 .reader-body.is-pdf {
   align-items: flex-start;
   touch-action: pan-x pan-y;
@@ -3022,7 +2966,6 @@ body.no-scroll {
   margin-inline: auto;
 }
 
-/* Same hand-drawn outline as the chips beside it (the line is the Wobble, not a border). */
 .reader-zoom {
   position: relative;
   right: auto;
@@ -3073,7 +3016,6 @@ body.no-scroll {
   outline: 2px solid var(--ink);
 }
 
-/* "back to page 3" after following a link: pinned to the top of the reader, taking no room. */
 .reader-back-slot {
   position: sticky;
   top: 0;
@@ -3117,7 +3059,7 @@ body.no-scroll {
   max-width: 34em;
 }
 
-/* ───── flashcards (an Anki deck in the reader, components/space/Deck.tsx) ───── */
+/* flashcards */
 
 .hung-add:disabled {
   cursor: progress;
@@ -3243,7 +3185,6 @@ body.no-scroll {
   color: #2c5fbf;
 }
 
-/* Hard / Easy stay in reach however long the answer is. */
 .deck-bar {
   position: sticky;
   bottom: -24px;
@@ -3432,7 +3373,7 @@ body.no-scroll {
   }
 }
 
-/* ── marking up a PDF ── */
+/* pdf markup */
 .reader-marktools {
   display: flex;
   flex-wrap: wrap;
@@ -3483,7 +3424,7 @@ body.no-scroll {
   cursor: cell;
 }
 
-/* ── reading while sitting: full screen, the branch docked along the bottom ── */
+/* reader while sitting */
 .reader-scrim.is-docked {
   padding: 0;
   background: var(--paper);
@@ -3503,11 +3444,6 @@ body.no-scroll {
   bottom: 130px;
 }
 
-/*
- * Like the full-screen whiteboard: no band of sky, just the branch laid over
- * the bottom edge of the page, and Talk on a small white plate. The pages
- * scroll underneath, so the whole height is reading room.
- */
 .reader.is-docked .reader-body {
   padding-bottom: 130px;
 }
@@ -3525,7 +3461,6 @@ body.no-scroll {
   pointer-events: none;
 }
 
-/* The branch runs the full width; its far end goes in under Talk's sheet. */
 .reader-perch {
   --bird-u: 34px;
   position: absolute;
@@ -3548,7 +3483,6 @@ body.no-scroll {
   font-size: 16px;
 }
 
-/* Talk lives in the corner, on a sheet that runs off the right and bottom edges. */
 .reader-talk {
   position: relative;
   z-index: 1;
@@ -3592,19 +3526,16 @@ body.no-scroll {
   line-height: 1.2;
 }
 
-/* The tablet and phone sitting layouts size and place .sit-talk for the page; on the plate it just fills it. */
 .reader-talk .sit-talk {
   width: auto;
   margin: 0;
   text-align: left;
 }
 
-/* Hard / Easy stop above the branch instead of under it. */
 .reader.is-docked .deck-bar {
   bottom: 96px;
 }
 
-/* The chat over a PDF: a panel down the right on anything bigger than a phone. */
 .chat-sheet.over-reader {
   z-index: 55;
 }
@@ -3648,7 +3579,6 @@ body.no-scroll {
     font-size: 14px;
   }
 
-  /* Phone: the sheet runs along the bottom edge and the branch rests on top of it. */
   .reader-dock {
     flex-direction: column;
     align-items: stretch;
@@ -3690,7 +3620,6 @@ body.no-scroll {
     text-align: center;
   }
 
-  /* Phones pinch; the pill would only push the header onto another line. */
   .reader-zoom {
     display: none;
   }
@@ -3714,7 +3643,7 @@ body.no-scroll {
   }
 }
 
-/* ───────── "that's a night" (mockup 8) ───────── */
+/* session over */
 
 .over {
   position: relative;
@@ -3880,7 +3809,7 @@ body.no-scroll {
   }
 }
 
-/* ───────── full-page flows: what's due, invite, friend's link ───────── */
+/* flows: new space, invite, friend link */
 
 .flow {
   --pad: 48px;
@@ -3926,7 +3855,6 @@ body.no-scroll {
   color: var(--text);
 }
 
-/* what's due? */
 .newsp-row {
   display: grid;
   grid-template-columns: minmax(0, 0.72fr) minmax(0, 1fr);
@@ -4006,7 +3934,6 @@ body.no-scroll {
   pointer-events: auto;
 }
 
-/* invite */
 .invite-head {
   text-align: center;
   padding-top: clamp(70px, 9svh, 110px);
@@ -4045,7 +3972,6 @@ body.no-scroll {
   margin: 0;
 }
 
-/* QR on the left, the message beside it. The card's padding doubles as the QR's quiet zone. */
 .invite-card {
   position: relative;
   display: flex;
@@ -4125,7 +4051,6 @@ body.no-scroll {
   font-weight: 400;
 }
 
-/* friend's link */
 .friend-logo {
   position: absolute;
   top: 40px;
@@ -4152,7 +4077,6 @@ body.no-scroll {
   margin-top: calc(var(--bird-u) * 2.6);
 }
 
-/* Their own bird, hovering, waiting to land. */
 .friend-hover {
   position: absolute;
   top: 0;
@@ -4191,14 +4115,12 @@ body.no-scroll {
   line-height: 1.45;
 }
 
-/* tablet */
 @media (max-width: 1099px) {
   .flow-title {
     font-size: 62px;
   }
 }
 
-/* phone */
 @media (max-width: 699px) {
   .flow {
     --pad: 24px;
@@ -4298,12 +4220,11 @@ body.no-scroll {
   }
 }
 
-/* Course codes are capitals; show them that way while typing. */
 #course {
   text-transform: uppercase;
 }
 
-/* ═════════════════════ talk + chat ═════════════════════ */
+/* talk + chat */
 
 .talk-row {
   display: flex;
@@ -4330,7 +4251,6 @@ body.no-scroll {
   gap: 8px;
 }
 
-/* While you're talking the pill breathes, slowly. */
 .talk-btn.is-recording {
   animation: talk-breathe 1.6s ease-in-out infinite;
 }
@@ -4372,7 +4292,7 @@ body.no-scroll {
   color: var(--ink-soft);
 }
 
-/* ───────── chat ───────── */
+/* chat */
 
 .chat {
   display: flex;
@@ -4419,7 +4339,6 @@ body.no-scroll {
   justify-content: flex-start;
 }
 
-/* Few messages sit at the bottom, near the box, like every chat app. */
 .chat-panel .chat-list > :first-child {
   margin-top: auto;
 }
@@ -4577,13 +4496,11 @@ body.no-scroll {
   border-radius: 50%;
 }
 
-/* Desktop: chat takes over the right panel (mockup 7). */
 .sp-right .chat {
   flex: 1;
   height: 100%;
 }
 
-/* Tablet/phone: chat is a sheet over the space; the branch peeks above it. */
 .chat-sheet {
   --pad: 24px;
   position: fixed;
@@ -4644,8 +4561,6 @@ body.no-scroll {
   display: none;
 }
 
-/* ───────── layout: hung up first, talk + chat ───────── */
-
 .sit-sheet > .hung {
   margin-bottom: 30px;
 }
@@ -4660,7 +4575,6 @@ body.no-scroll {
   gap: 36px;
 }
 
-/* tablet: timer left, Talk/Chat right (iPad mockup 6) */
 @media (min-width: 700px) and (max-width: 1099px) {
   .sit-head {
     display: flex;
@@ -4697,7 +4611,6 @@ body.no-scroll {
   }
 }
 
-/* phone: Talk/Chat under the birds' names (phone mockup 6) */
 @media (max-width: 699px) {
   .sit-head {
     display: contents;
@@ -4731,7 +4644,6 @@ body.no-scroll {
   }
 }
 
-/* desktop: the board gets as much room as the screen allows */
 @media (min-width: 1100px) {
   .sp-right {
     gap: 30px;
@@ -4742,7 +4654,6 @@ body.no-scroll {
   }
 }
 
-/* The panel's toolbar: tight enough for six tools on one line. */
 .wb-panel .wb-tools .chip,
 .wb-panel .wb-size {
   height: 40px;
@@ -4769,9 +4680,6 @@ body.no-scroll {
 
 }
 
-/* ═════════════════════ talk + chat, finished ═════════════════════ */
-
-/* The small underlined words inside a hand-lettered line: "scrap it", "tap here to listen". */
 .talk-link {
   padding: 0;
   border: 0;
@@ -4790,7 +4698,6 @@ body.no-scroll {
   border-radius: 4px;
 }
 
-/* The caption has a short wording and a long one (the phone mockup has room for the long one). */
 .talk-long {
   display: none;
 }
@@ -4835,12 +4742,10 @@ body.no-scroll {
   font-weight: 600;
 }
 
-/* Others' bubbles sit a touch lopsided, like the mockup: three round corners and one that isn't. */
 .chat-row:not(.is-mine) .chat-bubble {
   border-radius: 18px 18px 18px 6px;
 }
 
-/* The peek on the before-you-sit page: a glance, no box to type in. */
 .chat-peek .chat-list {
   padding-top: 14px;
   overflow: visible;
@@ -4858,14 +4763,12 @@ body.no-scroll {
   }
 }
 
-/* Desktop: chat takes the whole right panel, pinned to the screen so the box stays put. */
 @media (min-width: 1100px) {
   .sp-right.has-chat {
     overflow: hidden;
   }
 }
 
-/* Tablet (iPad mockup 7): a panel down the right. The board beside it still works. */
 @media (min-width: 700px) and (max-width: 1099px) {
   .chat-sheet {
     inset: 34px 0 34px auto;
@@ -4901,15 +4804,12 @@ body.no-scroll {
     display: inline;
   }
 
-  /* Phone: no page behind the chat to scroll by accident. */
   .chat-sheet {
     overscroll-behavior: contain;
   }
 }
 
-/* ═════════════════════ chirp ═════════════════════
-   Synced to the bird's two beak flicks (0s and 0.2s, lib/bird3d/model.ts):
-   sound marks flick out by the beak, then each word pops up on its own beat. */
+/* chirp (synced to 0s and 0.2s beak flicks in lib/bird3d/model.ts) */
 
 .bird-chirp {
   position: absolute;
@@ -4979,7 +4879,6 @@ body.no-scroll {
   animation-delay: 0.2s;
 }
 
-/* Springy: overshoots, settles. Each word lands on its own beak flick. */
 @keyframes chirp-pop {
   0% { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.6); }
   60% { opacity: 0.9; }
@@ -5004,7 +4903,7 @@ body.no-scroll {
   }
 }
 
-/* ═════════════════════ finished spaces, podium & archive ═════════════════════ */
+/* finished spaces, podium & archive */
 
 .confetti {
   position: fixed;
@@ -5273,7 +5172,7 @@ body.no-scroll {
   }
 }
 
-/* ═════════════════════ library ═════════════════════ */
+/* library */
 
 .lib-head {
   align-items: flex-end;
@@ -5393,7 +5292,6 @@ body.no-scroll {
   transform-origin: 50% -24px;
 }
 
-/* The little string hanging each card straight off the branch. */
 .lib-cards li::before {
   content: "";
   position: absolute;
@@ -5555,7 +5453,7 @@ body.no-scroll {
   }
 }
 
-/* ═════════════════════ stats ═════════════════════ */
+/* stats */
 
 .st-main {
   display: flex;
@@ -5688,7 +5586,6 @@ body.no-scroll {
   -webkit-appearance: none;
 }
 
-/* Berry week branch */
 .st-berry-sec {
   margin-top: 8px;
 }
@@ -5787,7 +5684,6 @@ body.no-scroll {
   transform: translateY(0);
 }
 
-/* Streak branch */
 .st-streak-sec {
   margin-top: 24px;
   margin-bottom: 26px;
@@ -5819,7 +5715,6 @@ body.no-scroll {
   color: var(--text);
 }
 
-/* Lower paper sheet */
 .st-sheet {
   flex: 1;
   padding-top: 34px;
@@ -5960,7 +5855,6 @@ body.no-scroll {
   opacity: 0.82;
 }
 
-/* Insights */
 .st-insights-sub {
   margin: 0;
   font-size: 14px;
@@ -6013,7 +5907,6 @@ body.no-scroll {
   white-space: nowrap;
 }
 
-/* Right panel: Your Bird + Points This Week */
 .st-right {
   gap: 22px;
 }
@@ -6175,7 +6068,7 @@ body.no-scroll {
   text-align: center;
 }
 
-/* Unlock celebration popup (Design.md: Wobble paper card + Confetti, zero drop shadows) */
+/* unlock modal */
 .unlock-scrim {
   position: fixed;
   inset: 0;
@@ -6384,7 +6277,7 @@ body.no-scroll {
   }
 }
 
-/* 4-beat general onboarding sky flow */
+/* general onboarding */
 .onb4-viewport {
   --pad: clamp(16px, 5vw, 24px);
   --bird-u: clamp(46px, min(16vw, 11.5svh), 72px);
@@ -6726,7 +6619,7 @@ body.no-scroll {
 
 @media (min-width: 700px) {
   .onb4-viewport {
-    /* Keep the full-bleed branch stretching edge-to-edge while keeping bird seats proportional to the column on wide monitors. */
+
     --pad: max(48px, calc((100vw - 640px) / 2));
     --bird-u: clamp(50px, min(11vw, 11.5svh), 84px);
   }
@@ -6833,7 +6726,6 @@ body.no-scroll {
   }
 }
 
-/* Study tab empty-state branch creation (Beat 2) */
 .study-first {
   margin-top: 8px;
 }
@@ -6889,7 +6781,6 @@ body.no-scroll {
   text-align: center;
 }
 
-/* Live branch welcome cue (Beat 4 inside SpacePage) */
 .sit-branch-wrap {
   position: relative;
 }

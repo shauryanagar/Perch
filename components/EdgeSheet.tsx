@@ -4,11 +4,6 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSeed } from "@/lib/seed";
 import { edgeSheet } from "@/lib/wobble";
 
-/**
- * A hand-drawn sheet that belongs to the edge of the screen rather than
- * floating: white, an ink line along the sides you can see, and the rest
- * running off-screen. Fills its positioned parent, like Wobble.
- */
 export function EdgeSheet({
   seedKey,
   open,

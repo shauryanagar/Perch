@@ -11,7 +11,6 @@ import { BackButton } from "@/components/BackButton";
 import { InviteSharePane } from "./InviteSharePane";
 import { Perchers } from "./Perchers";
 
-/** "it's a bit lonely up here" (mockup 4): send the link to someone. */
 export function Invite({ id }: { id: string }) {
   const { ready, user } = useAuth();
   const router = useRouter();

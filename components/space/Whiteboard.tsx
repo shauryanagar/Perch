@@ -16,21 +16,6 @@ import { useSeed } from "@/lib/seed";
 import { rng } from "@/lib/random";
 import { Wobble } from "@/components/Wobble";
 
-/**
- * The shared whiteboard. Meant to feel like standing at a real one with friends:
- *  - dry-erase marker ink that swells and thins (lib/board/ink.ts),
- *  - you see their marker moving as they write, with "Maya is writing" next to it,
- *  - "Rub out" wipes where you rub (not whole strokes) and leaves a faint ghost,
- *  - photos and PDF snips go up with a strip of tape, a little crooked,
- *  - text boxes for the things you'd rather type (a speech, a list, a proof),
- *    sitting under the ink so you can still circle, arrow and scribble on them.
- *    Ink drawn over a box or a photo travels with it when you move it.
- *
- * Board coordinates are fixed (lib/store/types.ts): the home view is
- * BOARD_W × BOARD_H, the whole board (WORLD) is twice that each way. Each
- * person has their own camera onto it (lib/board/camera.ts).
- */
-
 type Tool = "pen" | "erase" | "type" | "move";
 type Variant = "panel" | "big" | "preview";
 type TextItem = Extract<BoardItem, { kind: "text" }>;
@@ -44,11 +29,11 @@ type Msg =
 type Undo = { kind: "stroke"; id: string } | { kind: "add"; id: string } | { kind: "remove"; item: BoardItem };
 type Drag = { id: string; sx: number; sy: number; dx: number; dy: number; strokes: Set<string>; moved: boolean };
 
-const SAMPLE = 3; // board units between stored points, so rubbing out can split strokes cleanly
+const SAMPLE = 3;
 const TEXT_SIZE = 30;
 const TEXT_W = 520;
-const TAP_PX = 5; // a pen-down that moves less than this is a tap, not a stroke
-const READABLE_PX = 18; // never make someone type into words smaller than this on screen
+const TAP_PX = 5;
+const READABLE_PX = 18;
 
 export function Whiteboard({
   spaceId,
@@ -66,11 +51,9 @@ export function Whiteboard({
   me: string;
   people: Record<string, User>;
   variant: Variant;
-  /** Gets whether you were looking at it as a doc, so full screen opens the same way. */
   onOpenBig?: (doc: boolean) => void;
   onClose?: () => void;
   title?: string;
-  /** Heading (and file name) when the board's words are read or saved as a doc. */
   docTitle?: string;
   startInDoc?: boolean;
   isFinished?: boolean;
@@ -82,14 +65,12 @@ export function Whiteboard({
   const [tool, setTool] = useState<Tool>("pen");
   const [color, setColor] = useState<string>(MARKERS[0].hex);
   const [palette, setPalette] = useState(false);
-  // Doc view: just the typed words, top to bottom, as a page you can edit and save.
   const [doc, setDoc] = useState(startInDoc && !isPreview);
   const docRef = useRef(doc);
   docRef.current = doc;
   const myName = people[me]?.name ?? "Someone";
   const myColor = people[me]?.color ?? "#4b403c";
 
-  // ── sizing + camera ──
   const surfaceRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [cam, setCamRaw] = useState<Cam>(HOME);
@@ -118,22 +99,18 @@ export function Whiteboard({
   }, []);
   useEffect(() => setCam((c) => c), [size, setCam]);
 
-  // The little preview shows everything that's on the board, however far out it was drawn.
   const previewCam = useMemo(() => (isPreview && size.w ? fitAll(board, size.w, size.h) : null), [isPreview, board, size]);
   const c = previewCam ?? cam;
   const { k, ox, oy } = size.w ? view(c, size.w, size.h) : { k: 0, ox: 0, oy: 0 };
   const vRef = useRef({ k, ox, oy });
   vRef.current = { k, ox, oy };
 
-  // ── what to draw: the board, plus my in-progress edits ──
   const [drag, setDrag] = useState<Drag | null>(null);
   const [erasePreview, setErasePreview] = useState<Board | null>(null);
   const shown = useMemo(() => {
     const all = erasePreview ?? board;
-    // Words taken off the board still live in the doc; the board just doesn't show them.
     const b = all.items.some((it) => it.kind === "text" && it.offBoard) ? { ...all, items: all.items.filter((it) => !(it.kind === "text" && it.offBoard)) } : all;
     if (!drag || !drag.moved) return b;
-    // Moving a box carries the ink that was written on it.
     return {
       ...b,
       items: b.items.map((it) => (it.id === drag.id ? { ...it, x: it.x + drag.dx, y: it.y + drag.dy } : it)),
@@ -141,7 +118,6 @@ export function Whiteboard({
     };
   }, [erasePreview, board, drag]);
 
-  // ── canvases ──
   const inkRef = useRef<HTMLCanvasElement>(null);
   const liveRef = useRef<HTMLCanvasElement>(null);
   const dpr = typeof window === "undefined" ? 1 : Math.min(window.devicePixelRatio || 1, 2);
@@ -161,7 +137,6 @@ export function Whiteboard({
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, cv.width, cv.height);
     ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * ox, dpr * oy);
-    // Only what's in view: a big board panned around on a Chromebook stays smooth.
     const x0 = -ox / k - 40;
     const y0 = -oy / k - 40;
     const x1 = x0 + size.w / k + 80;
@@ -175,14 +150,13 @@ export function Whiteboard({
     ctx.globalAlpha = 1;
   }, [shown, size, k, ox, oy, dpr]);
 
-  // ── live: my stroke, everyone else's, the eraser ──
   const mine = useRef<{ id: string; color: string; w: number; pts: number[]; lastX: number; lastY: number; lastT: number; wf: number; sx: number; sy: number; far: boolean } | null>(null);
   const others = useRef(new Map<string, Live>());
   const eraser = useRef<{ x: number; y: number } | null>(null);
   const raf = useRef(0);
   const outbox = useRef<number[]>([]);
   const lastSent = useRef(0);
-  // Created and closed inside one effect (below), so React's dev double-mount can't leave us holding a closed channel.
+  // Created/closed in one effect so React StrictMode double-mount doesn't hold a closed channel.
   const chanRef = useRef<Channel | null>(null);
   const handFont = useRef("cursive");
   useEffect(() => {
@@ -207,13 +181,11 @@ export function Whiteboard({
       busy = true;
     }
     for (const [uid, l] of others.current) {
-      // Gone once it's on the board for real, or if they vanished mid-stroke.
       if (now - l.at > (l.done ? 1500 : 8000)) {
         others.current.delete(uid);
         continue;
       }
       drawStroke(ctx, l, 1);
-      // "Maya is writing", in her marker's colour, trailing her pen. Stays readable at any zoom.
       const n = l.pts.length;
       if (n >= 3) {
         const fade = l.done ? Math.max(0, 1 - (now - l.at) / 1500) : 1;
@@ -777,7 +749,6 @@ export function Whiteboard({
       if (erasing.current) {
         erasing.current.circles.push([p.x, p.y]);
         setErasePreview((prev) => applyErase(prev ?? board, p.x, p.y));
-        // Others see it go as you rub, a few times a second.
         if (performance.now() - erasing.current.lastCommit > 280) commitErase();
       }
       kick();
@@ -786,7 +757,6 @@ export function Whiteboard({
     const m = mine.current;
     if (!m) return;
     if (!m.far && Math.hypot(sp.x - m.sx, sp.y - m.sy) > TAP_PX) m.far = true;
-    // Some browsers (and synthetic events) hand back an empty list; fall back to the event itself.
     const coalesced = e.nativeEvent.getCoalescedEvents?.();
     const events = coalesced && coalesced.length ? coalesced : [e.nativeEvent];
     for (const ev of events) {
@@ -797,7 +767,6 @@ export function Whiteboard({
       if (dist < 1.2) continue;
       const dt = Math.max(1, ev.timeStamp - m.lastT);
       m.wf = widthFactor(ev.pointerType, ev.pressure, (dist * vRef.current.k) / dt, m.wf);
-      // Fill gaps so the stroke is evenly sampled.
       const steps = Math.max(1, Math.floor(dist / SAMPLE));
       for (let i = 1; i <= steps; i++) {
         const x = Math.round(m.lastX + (dx * i) / steps);
@@ -809,7 +778,7 @@ export function Whiteboard({
       m.lastY = q.y;
       m.lastT = ev.timeStamp;
     }
-    // Send points straight from input (not only from the draw loop, which pauses in background tabs).
+    // Broadcast from input events since rAF pauses in background tabs.
     const chan = chanRef.current;
     if (chan && outbox.current.length && e.timeStamp - lastSent.current > 30) {
       chan.postMessage({ t: "pts", uid: me, name: myName, id: m.id, color: m.color, w: m.w, pts: outbox.current } satisfies Msg);
@@ -824,7 +793,6 @@ export function Whiteboard({
     pointers.current.delete(e.pointerId);
     const g = gesture.current;
     if (g?.kind === "pinch") {
-      // Lifting one finger of a pinch shouldn't start drawing with the other.
       if (pointers.current.size === 0) gesture.current = null;
       else gesture.current = { kind: "done" };
       return;
@@ -861,9 +829,7 @@ export function Whiteboard({
     const tap = !m.far;
     const p = { x: m.pts[0], y: m.pts[1] };
 
-    // A tap on a text box opens it. (Drawing across one still draws.)
     const onText = tap ? textAt(p.x, p.y) : null;
-    // Two quick taps on empty board: a text box, no stray dots left behind.
     const now = performance.now();
     const lt = lastTap.current;
     const dbl = tap && !onText && lt && now - lt.t < 380 && Math.hypot(p.x - lt.x, p.y - lt.y) * vRef.current.k < 14;
@@ -908,8 +874,6 @@ export function Whiteboard({
     kick();
   };
 
-  // Trackpad / wheel: pinch (or ctrl + wheel) zooms; full screen, plain scrolling moves around.
-  // In the panel, plain scrolling still scrolls the page, so the board can't trap you.
   useEffect(() => {
     const el = surfaceRef.current;
     if (!el || !canNav) return;
@@ -927,7 +891,6 @@ export function Whiteboard({
         setCam((c) => ({ ...c, cx: c.cx + (e.deltaX * unit) / k, cy: c.cy + (e.deltaY * unit) / k }));
       }
     };
-    // Safari's trackpad pinch.
     let g0 = 1;
     const onGStart = (e: Event) => {
       e.preventDefault();
@@ -955,13 +918,12 @@ export function Whiteboard({
     setCam((c) => zoomAt(c, c.z * f, w / 2, h / 2, w, h));
   };
 
-  // Keys: ⌘Z undo, space-drag to move, ⌘+/⌘− zoom (full screen), and just start typing to write.
   useEffect(() => {
     if (!canNav) return;
     const inField = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.("input,textarea,select,[contenteditable='true']");
     const onKey = (e: KeyboardEvent) => {
       if (inField(e.target)) return;
-      // The panel stays mounted under the full-screen board; only the one on top listens.
+      // Ignore shortcuts in panel mode while full-screen board is open above it.
       if (variant !== "big" && document.querySelector(".wb-big")) return;
       const mod = e.metaKey || e.ctrlKey;
       if (!readOnly && mod && e.key.toLowerCase() === "z" && !e.shiftKey) {
@@ -984,7 +946,6 @@ export function Whiteboard({
         }
         return;
       }
-      // Typing with the pointer over the board starts a text box right there. No tool switching.
       if (!readOnly && !mod && !e.altKey && e.key.length === 1 && !editing && (hover.current || variant === "big")) {
         e.preventDefault();
         const { w, h } = sizeRef.current;
@@ -1008,7 +969,6 @@ export function Whiteboard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canNav, readOnly, variant, undo, editing, newBox, setCam]);
 
-  // ── photos ──
   const { requireVerifiedForUpload } = useAuth();
   const photoRef = useRef<HTMLInputElement>(null);
   const [aside, setAside] = useState<string | null>(null);
@@ -1030,7 +990,6 @@ export function Whiteboard({
     asideTimer.current = setTimeout(() => setAside(null), 1900);
   };
 
-  // A couple of old smudges that never quite came off (seeded, so they stay put).
   const smudges = useBoardSmudges(spaceId);
 
   const tools = readOnly ? (
@@ -1291,14 +1250,12 @@ export function Whiteboard({
                 : "Whiteboard. Draw with a mouse, finger or pen. Double-click, or just start typing, to write."
           }
         >
-          {/* The board itself, in board units, moved by your camera. Taped photos and typed words sit under the ink. */}
           {size.w > 0 && !doc && (
             <div className="wb-world" style={{ transform: `translate(${ox}px, ${oy}px) scale(${k})`, ["--k" as string]: k }}>
               <div
                 className="wb-sheet"
                 style={{ left: WORLD.x0, top: WORLD.y0, width: WORLD.x1 - WORLD.x0, height: WORLD.y1 - WORLD.y0, backgroundImage: smudges }}
               />
-              {/* Typed words always sit above taped paper, or a new snip would hide them. */}
               {[...shown.items]
                 .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "image" ? -1 : 1))
                 .map((it) =>

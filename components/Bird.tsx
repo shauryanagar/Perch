@@ -5,37 +5,19 @@ import { useSeed } from "@/lib/seed";
 import { birdParams, type EmoteId, type HatId, type LowerId } from "@/lib/bird3d/params";
 import type { BirdHandle } from "@/lib/bird3d/stage";
 
-/**
- * A shima enaga sitting on a branch. The 3D bird itself lives in
- * lib/bird3d; this is the DOM shell: the canvas it's drawn into, the patting
- * hit-area, and the little hand-lettered "chirp chirp" / "z z z".
- *
- * The box is anchored by the bird's feet, so a parent can place it with
- * left/bottom on the branch line.
- */
-
 export type BirdState = "awake" | "sleeping";
 
 export type BirdProps = {
-  /** Stable id; combined with the viewer's seed so every bird has its own pose. */
   id: string;
   name: string;
   state?: BirdState;
-  /** Identity colour, shown as a stripe down the tail. Changing it repaints in place. */
   color?: string;
-  /** Equipped head accessory. */
   hat?: HatId;
-  /** Equipped neck/body accessory. */
   lower?: LowerId;
-  /** Equipped/previewed emote (fired on pat / social moments, never loops idly). */
   emote?: EmoteId;
-  /** Remote branch-wide emote trigger. */
   remoteEmote?: { emote: EmoteId; key: number } | null;
-  /** Transient hand-lettered aside above the bird (e.g. from emote preview). */
   aside?: { text: string; key: number } | null;
-  /** Optional pat callback (e.g. to trigger an equipped emote in stats preview or broadcast on a branch). */
   onPat?: () => void;
-  /** For scenes that need to poke the bird directly (e.g. the landing plop in onboarding). */
   onHandle?: (h: BirdHandle | null) => void;
 };
 
@@ -188,7 +170,6 @@ export function Bird({
       )}
       {chirps.map((k) => (
         <span key={k} className={`bird-chirp ${facing < 0 ? "is-left" : ""}`} style={{ left: `${50 + facing * 16}%`, ["--chirp-rot" as string]: `${facing < 0 ? 4 : -4}deg` }} aria-hidden>
-          {/* Two little sound marks by the beak, one per chirp. Drawn by hand, like the rest. */}
           <svg className="chirp-marks" viewBox="0 0 30 30" width="26" height="26">
             <path d="M6 9.5 C9.8 7.2 13.1 6.4 16.6 6.9" />
             <path d="M7.2 16.1 C11.6 15.4 15.4 15.9 19.8 17.6" />

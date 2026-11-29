@@ -11,37 +11,15 @@ import { BOARD_H, BOARD_W, type HungFile } from "@/lib/store/types";
 import { Wobble } from "@/components/Wobble";
 import { DeckPage } from "./Deck";
 
-/**
- * Reading something that's hung up, without leaving the branch. PDFs render
- * page by page (pdf.js, loaded only when you open one), images as they are,
- * text as text.
- *
- * "Snip to whiteboard": drag a box around a question and it's taped to the
- * board, a little crooked, for everyone. For text files, select some words
- * and put those up instead.
- *
- * "Mark it up": pen and highlighter straight on a PDF's pages, shared with
- * the branch (lib/store/marks.ts). Snips take the marks with them.
- *
- * While you're sitting, the branch (everyone's birds, and Talk) comes along,
- * laid over the bottom edge, so reading together still feels like together.
- *
- * PDFs zoom like Preview's continuous view (pinch, ⌘-scroll, ⌘+/−/0, or the
- * − % + pill), and their links work: a table of contents jumps to the page.
- */
-
 type Rect = { x: number; y: number; w: number; h: number };
 
-/** What a finger or pen does on a PDF page. */
 export type MarkTool = { kind: "pen" | "hl" | "erase"; color: string };
 
 const HIGHLIGHTER = "#f4cf3a";
-/** In page units (the page is PAGE_W wide). */
 const PEN_W = 2.6;
 const HL_W = 17;
 const ERASE_R = 10;
 
-/** 1 = the page fits the reader's width (up to 820px). */
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 4;
 const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
@@ -63,7 +41,6 @@ export function Reader({
   me: string;
   people: Record<string, User>;
   onClose: () => void;
-  /** The branch and Talk, docked along the bottom (while sitting). */
   dock?: React.ReactNode;
   isFinished?: boolean;
 }) {
@@ -75,7 +52,6 @@ export function Reader({
   const marks = useMarks(spaceId, file.id);
   const marksRef = useRef(marks);
   marksRef.current = marks;
-  /** My own marks, newest last, for undo. */
   const mine = useRef<string[]>([]);
   const [aside, setAside] = useState<string | null>(null);
   const [deckMode, setDeckMode] = useState<"cram" | "list">("cram");
@@ -84,7 +60,6 @@ export function Reader({
   const prevBig = useRef(big);
   const [zoom, setZoom] = useState(1);
   const body = useRef<HTMLDivElement>(null);
-  /** Where a zoom should stay put: a point in the reader body, and the zoom it started from. */
   const anchor = useRef<{ x: number; y: number; from: number } | null>(null);
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
@@ -100,7 +75,6 @@ export function Reader({
     setZoom(to);
   }, []);
 
-  // Keep the spot you zoomed on under your fingers (pages and gaps don't all scale, so it's close, not exact).
   useLayoutEffect(() => {
     const el = body.current;
     const a = anchor.current;
@@ -111,7 +85,6 @@ export function Reader({
     el.scrollTop = (el.scrollTop + a.y) * k - a.y;
   }, [zoom]);
 
-  // Pinch on a trackpad (arrives as ctrl+wheel), ⌘/ctrl-scroll, and two fingers on a touch screen.
   useEffect(() => {
     const el = body.current;
     if (!el || !isPdf) return;
@@ -122,7 +95,7 @@ export function Reader({
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
-      // A trackpad pinch sends small steps; a mouse wheel sends ~100 a notch, which shouldn't triple the size.
+      // Clamp wheel deltas so notched mice don't jump zoom.
       const step = Math.max(-40, Math.min(40, e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY));
       zoomTo(zoomRef.current * Math.exp(-step * 0.008), local(e.clientX, e.clientY));
     };
@@ -170,7 +143,6 @@ export function Reader({
         e.preventDefault();
         undo();
       } else if (isPdf && (e.metaKey || e.ctrlKey) && ["=", "+", "-", "0"].includes(e.key)) {
-        // The page's zoom, not the browser's.
         e.preventDefault();
         zoomTo(e.key === "0" ? 1 : zoomRef.current * (e.key === "-" ? 1 / 1.25 : 1.25));
       }
@@ -183,7 +155,6 @@ export function Reader({
     };
   }, [onClose, snipping, tool, isPdf, zoomTo]);
 
-  // Rigid, taut spring pulse when expanding or collapsing the reader window.
   useEffect(() => {
     if (prevBig.current === big) return;
     prevBig.current = big;
@@ -656,7 +627,6 @@ function PdfPage({
     <div ref={wrap} data-page={n} className="reader-page" style={{ aspectRatio: `1 / ${aspect}`, width: `calc(min(${pageMax}px, 100%) * ${zoom})` }}>
       <canvas ref={canvas} aria-label={`Page ${n}`} />
       <InkLayer n={n} near={near} marks={marks} tool={snipping ? null : tool} onMark={onMark} onErase={onErase} />
-      {/* Links sit on top unless you're drawing or snipping. */}
       {!snipping && !tool && !!links?.length && (
         <div className="reader-links">
           {links.map((l, i) => {
@@ -783,7 +753,6 @@ function InkLayer({ n, near, marks, tool, onMark, onErase }: { n: number; near: 
       aria-hidden
       onPointerDown={(e) => {
         if (!tool || (e.pointerType === "mouse" && e.button !== 0)) return;
-        // One finger draws; a second one (a pinch, a scroll) isn't ink.
         if (live.current) {
           live.current = null;
           paint();
@@ -830,8 +799,6 @@ function InkLayer({ n, near, marks, tool, onMark, onErase }: { n: number; near: 
   );
 }
 
-// ───────────── image + text ─────────────
-
 function ImagePage({ blob, snipping, onSnip }: { blob: Blob; snipping: boolean; onSnip: (b: Blob) => void }) {
   const [url, setUrl] = useState<string | null>(null);
   const img = useRef<HTMLImageElement>(null);
@@ -867,9 +834,6 @@ function TextPage({ blob }: { blob: Blob }) {
   return <pre className="reader-page reader-text">{text}</pre>;
 }
 
-// ───────────── snipping ─────────────
-
-/** Drag a box. The box is the thing; the label and handles are straight and exact. */
 function SnipLayer({ onCut }: { onCut: (r: Rect) => void }) {
   const [box, setBox] = useState<Rect | null>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
@@ -908,7 +872,7 @@ function crop(src: HTMLCanvasElement, r: Rect): Promise<Blob> {
   c.width = Math.max(1, Math.round(r.w));
   c.height = Math.max(1, Math.round(r.h));
   const ctx = c.getContext("2d")!;
-  // White behind it: PDFs are transparent, and on the board it should read as paper.
+  // Fill white behind transparent PDF snips so they read as paper on the board.
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.drawImage(src, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height);

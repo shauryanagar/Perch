@@ -13,11 +13,6 @@ import { Bird } from "@/components/Bird";
 import { PillButton } from "@/components/PillButton";
 import { Perchers } from "./Perchers";
 
-/**
- * What a friend sees when they tap the link (mockup 9): who's there, how long
- * they've been at it, an empty seat marked "you?", and their own bird
- * hovering, waiting to land.
- */
 export function FriendLink({ code }: { code: string }) {
   const { ready, user } = useAuth();
   const router = useRouter();
@@ -28,7 +23,6 @@ export function FriendLink({ code }: { code: string }) {
   const [full, setFull] = useState(false);
   const signedIn = hasProfile(user);
 
-  // Already on this branch? Straight in.
   useEffect(() => {
     if (space && user && space.members.includes(user.uid)) router.replace(`/space/${space.id}`);
   }, [space, user, router]);
@@ -62,7 +56,7 @@ export function FriendLink({ code }: { code: string }) {
     if (!signedIn) return router.push(`/?next=${encodeURIComponent(`/s/${code}`)}`);
     const r = joinSpace(space.id, user.uid);
     if (r === "full") return setFull(true);
-    // Sit down right here, not via ?sit=1: joining makes the "already a member" redirect above fire first.
+    // Sit right here so the membership redirect doesn't need ?sit=1.
     sit(space.id, user.uid);
     router.push(`/space/${space.id}`);
   };

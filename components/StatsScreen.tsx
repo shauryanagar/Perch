@@ -80,7 +80,6 @@ export function StatsScreen({ user, onSignOut }: { user: User & { name: string }
   const [customTab, setCustomTab] = useState<CustomSubTab>("emotes");
   const [pointsScope, setPointsScope] = useState<PointsScope>("everyone");
 
-  // Sidebar week dots (same contract as StudyScreen / LibraryScreen)
   const sittingSince = activeSpaces.map((s) => presenceOf[s.id]?.[me]).find((p) => isSitting(p, now))?.since ?? null;
   const sideWeek = myWeek(me, sessions, sittingSince, now);
 
@@ -92,7 +91,6 @@ export function StatsScreen({ user, onSignOut }: { user: User & { name: string }
       ? "Fresh snow. No minutes logged yet."
       : `${formatDurationMin(stats.allTimeMin)} in all. ${formatDurationMin(stats.thisWeekMin)} this week, ${daysMet} of ${daysStudied} ${daysStudied === 1 ? "day" : "days"} hit goal.`;
 
-  // Branchmates who also studied this week (for social streak branch when not solo)
   const weekStartMs = weekStart(new Date(now));
   const branchmates = useMemo(() => {
     const others = new Set<string>();
@@ -180,7 +178,6 @@ export function StatsScreen({ user, onSignOut }: { user: User & { name: string }
       }
     >
       <main className="main st-main">
-        {/* TOP SKY HERO */}
         <section className="st-hero">
           <header className="page-head st-head">
             <div>
@@ -192,7 +189,6 @@ export function StatsScreen({ user, onSignOut }: { user: User & { name: string }
             </PillButton>
           </header>
 
-          {/* Daily Goal Setter */}
           <div className="st-goal-bar">
             <button
               type="button"
@@ -259,7 +255,6 @@ export function StatsScreen({ user, onSignOut }: { user: User & { name: string }
             </div>
           )}
 
-          {/* Weekly Goal Berry Branch */}
           <div className="st-berry-sec">
             <SkyBranch seedKey="stats:berry-branch" className="st-sky-branch" />
             <div className="st-berry-row">
@@ -269,7 +264,6 @@ export function StatsScreen({ user, onSignOut }: { user: User & { name: string }
             </div>
           </div>
 
-          {/* Streak Branch */}
           <div className="st-streak-sec">
             <SkyBranch seedKey="stats:streak-branch" className="st-streak-branch">
               {(seat) => (
@@ -323,7 +317,6 @@ export function StatsScreen({ user, onSignOut }: { user: User & { name: string }
           </div>
         </section>
 
-        {/* LOWER WHITE PAPER SHEET */}
         <section className="sheet st-sheet">
           <div className="st-sheet-tabs" role="tablist" aria-label="Stats views">
             {(

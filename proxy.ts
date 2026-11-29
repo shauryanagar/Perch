@@ -90,11 +90,7 @@ function applySecurityHeaders(response: NextResponse, isHttps: boolean) {
   }
 }
 
-/**
- * Every viewer gets a random seed on first visit. All the hand-drawn wobble,
- * branch shapes and background light derive from it, so your Perch looks the
- * same each time you come back, and different from your friend's.
- */
+// Assign a per-viewer seed cookie on first visit for deterministic hand-drawn styles.
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const isHttps = request.nextUrl.protocol === "https:" || request.headers.get("x-forwarded-proto") === "https";

@@ -6,19 +6,13 @@ import type { VoiceRoom, VoiceState } from "./types";
 
 export type { VoiceRoom, VoiceState } from "./types";
 
-/**
- * Talk goes through LiveKit when it's set up (LIVEKIT_* in the server's
- * environment, see app/api/voice/route.ts), and straight between browsers
- * otherwise. Both behave the same from the outside.
- */
-
 let line: Promise<"livekit" | "p2p"> | null = null;
 function which() {
   return (line ??= fetch("/api/voice")
     .then((r) => r.json() as Promise<{ livekit?: boolean }>)
     .then((j) => (j.livekit ? "livekit" : "p2p") as "livekit" | "p2p")
     .catch(() => {
-      line = null; // ask again next time
+      line = null;
       return "p2p" as const;
     }));
 }

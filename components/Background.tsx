@@ -1,10 +1,5 @@
 import { rng } from "@/lib/random";
 
-/**
- * Winter sky. Same cool gradient for everyone, but where the soft light
- * pools (and how warm the far glow is) comes from the viewer's seed —
- * no two spaces look identical.
- */
 export function Background({ seed }: { seed: string }) {
   const r = rng(`${seed}:sky`);
   const sun = { x: r.range(8, 30), y: r.range(4, 16), size: r.range(32, 44) };

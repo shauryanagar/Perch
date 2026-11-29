@@ -3,14 +3,8 @@
 import type { BoardItem } from "@/lib/store/types";
 import { sanitize } from "./richtext";
 
-/**
- * The board as a document: every text box, in reading order, as one page you
- * can edit, print to PDF or download as Word. Ink and photos stay on the board.
- */
-
 export type TextItem = Extract<BoardItem, { kind: "text" }>;
 
-/** Top to bottom; boxes that start at about the same height read left to right. */
 export function docOrder(items: BoardItem[]): TextItem[] {
   const t = items.filter((i): i is TextItem => i.kind === "text");
   return t.sort((a, b) => (Math.abs(a.y - b.y) < 60 ? a.x - b.x : a.y - b.y));
@@ -20,23 +14,15 @@ const htmlOf = (it: TextItem) => sanitize(it.html ?? it.text.replace(/&/g, "&amp
 
 const fileName = (title: string, ext: string) => `${title.replace(/[\\/:*?"<>|]+/g, "").replace(/\s+/g, " ").trim() || "whiteboard"}.${ext}`;
 
-// ───────────── PDF (the browser's own "Save as PDF") ─────────────
-
-/**
- * Print a clean page with just the words (no board, no tools) from a hidden
- * frame. Every browser's print dialog can save it as a PDF, including on
- * Chromebooks, with real selectable text.
- */
 export function printDoc(title: string, items: TextItem[]) {
   const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  // Bring the app's own fonts along (next/font serves them from this origin).
   let faces = "";
   for (const sheet of Array.from(document.styleSheets)) {
     try {
       const base = sheet.href ?? location.href;
       for (const r of Array.from(sheet.cssRules)) {
         if (!(r instanceof CSSFontFaceRule)) continue;
-        // Font URLs are relative to the stylesheet, not to the print page.
+        // Resolve font URLs against stylesheet href before embedding in srcdoc.
         faces += r.cssText.replace(/url\(["']?([^"')]+)["']?\)/g, (_, u) => `url("${new URL(u, base).href}")`).replace(/<\/style/gi, "") + "\n";
       }
     } catch {}
@@ -74,22 +60,18 @@ sup, sub { font-size: 0.68em; line-height: 0; }
     try {
       await w.document.fonts?.ready;
     } catch {}
-    // The suggested PDF file name comes from the page title.
     document.title = title;
     w.addEventListener("afterprint", () => setTimeout(cleanup, 100));
     w.focus();
     w.print();
-    // Safari's print() doesn't block and may skip afterprint.
+    // Safari's print() is non-blocking and may skip afterprint.
     setTimeout(cleanup, 60_000);
   };
 }
 
-// ───────────── Word (.docx) ─────────────
-
 type Fmt = { b?: boolean; i?: boolean; u?: boolean; sup?: boolean; sub?: boolean };
 
 export async function downloadWord(title: string, items: TextItem[]) {
-  // Only loaded when someone actually asks for a Word file.
   const d = await import("docx");
   type Run = InstanceType<typeof d.TextRun>;
   type Para = InstanceType<typeof d.Paragraph>;
@@ -129,7 +111,6 @@ export async function downloadWord(title: string, items: TextItem[]) {
           walk(c, { ...f, sub: true }, p);
           break;
         case "BR":
-          // A line on its own (Chrome writes an empty line as <div><br></div>).
           flush(p, !runs.length);
           break;
         case "H3":

@@ -2,15 +2,9 @@
 
 import { useEffect, useRef } from "react";
 
-/**
- * Snow that you notice once and then forget about.
- * Few flakes, slow, small, low contrast, and it stops when the tab is hidden.
- * Reduced-motion users get a handful of still flakes instead.
- */
-
 type Flake = { x: number; y: number; r: number; vy: number; sway: number; phase: number; alpha: number };
 
-const DENSITY = 1 / 28000; // flakes per px² — a 1440×900 screen gets ~46
+const DENSITY = 1 / 28000;
 
 export function Snow() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -36,7 +30,7 @@ export function Snow() {
         x: Math.random() * w,
         y: y ?? Math.random() * h,
         r,
-        vy: 8 + r * 6 + Math.random() * 6, // bigger falls a bit faster, all of them slow
+        vy: 8 + r * 6 + Math.random() * 6,
         sway: 6 + Math.random() * 14,
         phase: Math.random() * Math.PI * 2,
         alpha: 0.35 + Math.random() * 0.45,
@@ -46,7 +40,7 @@ export function Snow() {
     const resize = (force = false) => {
       const nw = window.innerWidth;
       const nh = window.innerHeight;
-      // Ignore small height bounces from iOS Safari's collapsing URL bar while scrolling.
+      // Ignore small height bounces from iOS Safari's collapsing URL bar.
       if (!force && nw === w && Math.abs(nh - h) < 96) return;
       const dpr = Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2);
       w = nw;

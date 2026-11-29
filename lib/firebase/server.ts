@@ -1,9 +1,3 @@
-/**
- * Shared server-only helpers for API routes (/api/voice, /api/turn):
- * Firebase ID token verification, branch membership check, and lightweight
- * per-instance sliding-window rate limiting.
- */
-
 export const FIREBASE_API_KEY = process.env.NEXT_PUBLIC_FIREBASE_API_KEY?.trim() || "";
 export const DATABASE_URL = process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL?.trim() || "";
 
@@ -20,7 +14,6 @@ export function bearerToken(req: Request): string | null {
   return token.length > 0 && token.length <= MAX_TOKEN_LEN ? token : null;
 }
 
-/** Verify Firebase ID token with Google Identity Toolkit; returns UID or null. */
 export async function uidOf(idToken: string): Promise<string | null> {
   if (!FIREBASE_API_KEY || !idToken || idToken.length > MAX_TOKEN_LEN) return null;
   const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_API_KEY}`, {

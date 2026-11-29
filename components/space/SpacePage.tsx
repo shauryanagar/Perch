@@ -56,14 +56,6 @@ import { Whiteboard } from "./Whiteboard";
 
 const FIRST_PERCH_BEAT = UNLOCK_BEATS.find((b) => b.id === "first_perch")!;
 
-/**
- * One space (one deadline). Two moods:
- *  - before you sit (mockup 5): who's here, the board and files at a glance, a big "Perch".
- *  - sitting (mockup 6): your time ticking, the whiteboard front and centre,
- *    Talk and Chat, hung-up files and points beside it, "Fly off" when you're done.
- *    Chat open is mockup 7.
- * Flying off shows the "that's a night" card (mockup 8).
- */
 export function SpacePage({ id }: { id: string }) {
   const { ready, user } = useAuth();
   const router = useRouter();
@@ -110,7 +102,6 @@ export function SpacePage({ id }: { id: string }) {
     reapStale([space.id]);
   }, [space, finished, me, presence, now]);
 
-  // Persist Beat 4 share prompt for this first branch across /stats visits until Bring someone is clicked.
   useEffect(() => {
     if (!me || typeof window === "undefined") return;
     try {
@@ -460,7 +451,6 @@ export function SpacePage({ id }: { id: string }) {
               narrowMax={4}
             />
             <div className="reader-talk">
-              {/* Tucked into the corner (phone: along the bottom), not floating: the branch runs in under it. */}
               <span className="reader-talk-sheet is-wide">
                 <EdgeSheet seedKey={`reader-talk:${space.id}`} open={{ right: true, bottom: true }} />
               </span>
@@ -587,7 +577,6 @@ export function SpacePage({ id }: { id: string }) {
               startInDoc={bigDoc}
               onClose={() => setBig(false)}
             />
-            {/* The branch along the bottom of the board: everyone's still right there. */}
             <Perchers
               seedKey={`space:${space.id}:big`}
               className="big-perch"
@@ -598,7 +587,6 @@ export function SpacePage({ id }: { id: string }) {
             />
           </div>
         )}
-        {/* Tablet: a panel down the right, the board still usable beside it. Phone: the whole screen, branch on top. */}
         {dockedReader}
         {chatOpen && (!wide || reading) && (
           <div className={`chat-sheet ${reading ? "over-reader" : ""}`} role="dialog" aria-label="Chat">

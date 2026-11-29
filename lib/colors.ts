@@ -1,9 +1,3 @@
-/**
- * Tail colours you can pick. Identity colours belong to people, not the UI.
- * Red, green and purple are the sandbox's existing samples; blue, orange and
- * teal are taken from the mockups. All are dark enough to read as a stripe
- * on the near-black tail.
- */
 export const TAIL_COLORS = [
   { name: "blue", hex: "#3f7fe0" },
   { name: "red", hex: "#e2553f" },

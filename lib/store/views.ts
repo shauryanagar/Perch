@@ -3,14 +3,8 @@ import { dayName, duration, weekStart } from "@/lib/dates";
 import { isSitting } from "./spaces";
 import { MAX_BIRDS, type ChatMsg, type Presence, type Sitting, type Space } from "./types";
 
-/**
- * Turning raw data into the facts Perch says out loud. Copy voice: facts about
- * people, short, a little wry (DESIGN.md §4).
- */
-
 type PresenceMap = Record<string, Presence>;
 
-/** Who's on the branch right now, in the order they sat down. */
 export function sittersOf(space: Space, presence: PresenceMap, now = Date.now()) {
   return space.members
     .filter((uid) => isSitting(presence[uid], now))
@@ -19,7 +13,6 @@ export function sittersOf(space: Space, presence: PresenceMap, now = Date.now())
 
 export const firstName = (u: User | undefined) => u?.name ?? "Someone";
 
-/** "Maya", "Maya and Arjun", "Maya, Arjun and Dev". */
 export function joinNames(names: string[]) {
   if (names.length <= 1) return names[0] ?? "";
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;

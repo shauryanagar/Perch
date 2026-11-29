@@ -6,30 +6,6 @@ import { CLIENT } from "@/lib/store/live";
 import { openMic } from "./recorder";
 import type { Peer, VoiceRoom, VoiceState } from "./types";
 
-/**
- * Talking on a branch, peer to peer. The fallback for when LiveKit isn't
- * set up (see ./call.ts); it's what Talk was before.
- *
- * Sitting in a space with the page open means you can hear. Nobody "joins a
- * call": like a real table, when someone talks, whoever's sitting there (and
- * awake) hears it. Talk turns your mic on; that's the only switch.
- *
- * How: every sitter keeps a note at calls/{space}/peers/{tab} saying who they
- * are and whether they're talking. Whoever talks opens one small one-way
- * WebRTC connection to each listener and sends their voice straight to them,
- * peer to peer. The database only carries the handshakes
- * (calls/{space}/sig/{tab}), never audio. One connection per talker per
- * listener means there's nothing to renegotiate when a second person starts
- * talking, and six birds is the most a branch holds, so it stays small.
- *
- * Costs nothing while nobody is talking: one listener on the peers list.
- *
- * Networks that block direct connections need a relay (TURN). Relay servers
- * come from /api/turn, which only has some once a provider is configured.
- * A connection that fails is tried once more, then the talker is told who
- * they can't reach.
- */
-
 let ice: Promise<RTCConfiguration> | null = null;
 function iceConfig(): Promise<RTCConfiguration> {
   return (ice ??= (async () => {

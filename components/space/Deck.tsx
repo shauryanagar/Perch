@@ -6,11 +6,6 @@ import { readDeck, type Card, type Deck as DeckData } from "@/lib/deck/pack";
 import { easy, fresh, hard, loadCram, saveCram, wereHard, type Cram } from "@/lib/deck/cram";
 import { PillButton } from "@/components/PillButton";
 
-/**
- * A hung-up Anki deck, inside the reader. Cram goes through it one card at a
- * time (Easy puts it down, Hard brings it back soon). "All cards" is the
- * whole deck on one page, fronts and backs.
- */
 export function DeckPage({ spaceId, fileId, blob, mode }: { spaceId: string; fileId: string; blob: Blob; mode: "cram" | "list" }) {
   const [deck, setDeck] = useState<DeckData | null>(null);
   const [bad, setBad] = useState(false);

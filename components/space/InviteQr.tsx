@@ -3,10 +3,6 @@
 import { useMemo } from "react";
 import qrcode from "qrcode-generator";
 
-/**
- * The invite link as a QR in Perch ink: square modules with just the corners
- * softened, and eyes to match. Plain enough that any camera reads it at once.
- */
 export function InviteQr({ value }: { value: string }) {
   const { n, body } = useMemo(() => {
     const qr = qrcode(0, "M");
@@ -17,8 +13,6 @@ export function InviteQr({ value }: { value: string }) {
       (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7);
     const on = (x: number, y: number) => x >= 0 && y >= 0 && x < n && y < n && qr.isDark(y, x) && !inEye(x, y);
 
-    // A softly rounded square per module, bridged to dark neighbours so runs
-    // stay solid and only their free ends show the rounding.
     const rr = 0.2;
     const m = 1 - 2 * rr;
     const rounded = (x: number, y: number) =>

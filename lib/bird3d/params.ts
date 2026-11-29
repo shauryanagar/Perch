@@ -4,40 +4,23 @@ export type HatId = "none" | "nerd glasses" | "beanie" | "paper boat" | "beret" 
 export type LowerId = "none" | "scarf" | "bow tie" | "little bell" | "wool collar" | "tiny satchel" | "tech bro lanyard";
 export type EmoteId = "chirp" | "squee" | "flutter" | "dance" | "griddy" | "six seven" | "determined" | "sleepy" | "tilt";
 
-/**
- * Everything that makes one shima enaga different from the next.
- * Pure data (no three.js) so the DOM side can read it too.
- *
- * Units: 1 = the body's width. Feet sit at y = 0.
- */
+/** Pure bird config data (no three.js). Units: 1 = body width, feet at y = 0. */
 export type BirdParams = {
-  /** The person's identity colour, shown as a stripe down the tail. */
   accent?: string;
-  /** Equipped head accessory. */
   hat?: HatId;
-  /** Equipped neck/body accessory. */
   lower?: LowerId;
-  /** Body turn away from the viewer, radians. Never zero: a bird square-on looks like a sticker. */
   yaw: number;
-  /** Which way it lies when asleep: -1 head left, 1 head right. */
   sleepDir: -1 | 1;
-  /** Tail angle at rest, radians. Negative = drooping, positive = cocked up. */
   tailPitch: number;
   tailYaw: number;
-  /** Resting head tilt, radians. Some birds just hold their head a bit crooked. */
   headRoll: number;
-  /** Fluffiness: multiplies fur length. Cold birds puff up. */
   fluff: number;
-  /** Body proportions, ±a few percent. */
   width: number;
   height: number;
   eyeSize: number;
-  /** How much pinkish-grey shows on the shoulders. */
   shoulderTint: number;
-  /** Personal rhythm: how often it looks around, chirps, flicks its tail. */
   restless: number;
   chatty: number;
-  /** Phase offsets so birds never move in sync. */
   phase: number;
 };
 
@@ -47,7 +30,7 @@ export function birdParams(seed: string): BirdParams {
   return {
     yaw: side * r.range(0.3, 0.7),
     sleepDir: r.next() < 0.5 ? -1 : 1,
-    tailPitch: r.range(-0.2, 0.55), // mostly level-to-cocked, so the identity stripe shows
+    tailPitch: r.range(-0.2, 0.55),
     tailYaw: r.range(-0.15, 0.15),
     headRoll: r.range(-0.12, 0.12),
     fluff: r.range(0.85, 1.2),

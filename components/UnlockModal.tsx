@@ -13,11 +13,6 @@ import { SkyBranch } from "./SkyBranch";
 import { Wobble } from "./Wobble";
 import { Confetti } from "./space/Confetti";
 
-/**
- * Watches unlock milestones across live and historical data and presents
- * a single calm Perch celebration card + brief confetti burst when new
- * emotes, hats, or lowers are earned.
- */
 export function UnlockWatcher() {
   const { user } = useAuth();
   const me = hasProfile(user) ? user.uid : undefined;
@@ -67,7 +62,6 @@ export function UnlockPopup({
   const router = useRouter();
   const [emoteTrigger, setEmoteTrigger] = useState<{ emote: EmoteId; key: number } | null>(null);
 
-  // Pick the flashiest newly unlocked gear/emote to showcase on the bird.
   const showcaseBeat = [...beats].reverse().find((b) => b.emote) ?? beats[beats.length - 1];
   const showHat = [...beats].reverse().find((b) => b.hat)?.hat ?? user.hat ?? "none";
   const showLower = [...beats].reverse().find((b) => b.lower)?.lower ?? user.lower ?? "none";

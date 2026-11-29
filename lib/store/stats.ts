@@ -108,7 +108,6 @@ export const LOWER_OPTIONS: { id: LowerId; label: string; rule?: UnlockRuleId; u
   { id: "tiny satchel", label: "tiny satchel", rule: "hours_5", unlockText: "5 h in all" },
 ];
 
-/** Ordered 3x3 by desire: Row 1 starters, Row 2 primary hooks, Row 3 depth unlocks. */
 export const EMOTE_OPTIONS: { id: EmoteId; label: string; aside: string; rule?: UnlockRuleId; unlockText?: string }[] = [
   { id: "chirp", label: "chirp", aside: "chirp chirp" },
   { id: "sleepy", label: "sleepy loaf", aside: "z z z" },
@@ -237,7 +236,6 @@ const WEEK_DAYS = [
   { short: "Sun", narrow: "S" },
 ];
 
-/** Splits [startMs, endMs] into local calendar days and local hour buckets (minutes). */
 export function splitIntervalByDayAndHour(startMs: number, endMs: number) {
   const out: Record<string, { minutes: number; hourBuckets: Record<number, number> }> = {};
   if (endMs <= startMs) return out;
@@ -257,7 +255,6 @@ export function splitIntervalByDayAndHour(startMs: number, endMs: number) {
   return out;
 }
 
-/** Records a completed sitting into `studyStats/{uid}` when the signed-in user owns it. */
 export function recordStudyLog(sitting: Sitting) {
   if (typeof window === "undefined") return;
   const authUid = fbAuth().currentUser?.uid;

@@ -39,7 +39,6 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: "#b9c4d7",
-  // Lets the bottom bar and onboarding pad for the iPhone home indicator / notch.
   viewportFit: "cover",
 };
 

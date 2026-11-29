@@ -12,14 +12,6 @@ import { mmss, type Voice } from "@/lib/voice/useVoice";
 import { Wobble } from "@/components/Wobble";
 import { Mic, voiceLine } from "./Talk";
 
-/**
- * The chat for one space (mockup 7): what people typed, the voice notes left
- * for whoever lands next, and hand-lettered lines about who sat down and got up.
- *
- * `peek` is the read-only glance on the before-you-sit page (mockup 5):
- * the last few things said, and any voice note waiting for you.
- */
-
 type Row = { key: string; at: number; msg?: ChatMsg; aside?: string };
 
 export function Chat({
@@ -40,7 +32,6 @@ export function Chat({
   presence: PresenceMap;
   sessions: Sitting[];
   now: number;
-  /** Absent on the peek: you talk once you've sat down. */
   voice?: Voice;
   onClose?: () => void;
   peek?: boolean;
@@ -61,7 +52,6 @@ export function Chat({
     return peek ? all.slice(-4) : all;
   }, [space, presence, sessions, people, me, messages, now, peek]);
 
-  // Stay at the newest line, unless you've scrolled up to read something.
   const pinned = useRef(true);
   const last = rows.at(-1)?.key;
   useEffect(() => {
@@ -69,7 +59,6 @@ export function Chat({
     if (el && pinned.current) el.scrollTop = el.scrollHeight;
   }, [last, rows.length]);
 
-  // Having it open is having read it.
   const newest = messages.at(-1)?.at ?? 0;
   useEffect(() => {
     if (!readOnly && newest) markRead(space.id, me);

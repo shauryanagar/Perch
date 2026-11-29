@@ -1,21 +1,10 @@
 "use client";
 
-/**
- * Recording a voice note. Small on purpose: speech at 24 kbps is about
- * 180 KB a minute, which a school's Wi-Fi sends without noticing.
- */
-
 export type Recording = {
-  /** Finish and hand back the note. Null if nothing was caught. */
   stop: () => Promise<{ blob: Blob; secs: number } | null>;
-  /** Throw it away. */
   cancel: () => void;
 };
 
-/**
- * AAC in mp4 first: every browser can play it back, Safari included. Firefox
- * can't record it, so it falls back to webm (which recent Safari also plays).
- */
 const TYPES = ["audio/mp4;codecs=mp4a.40.2", "audio/mp4", "audio/webm;codecs=opus", "audio/webm"];
 
 export const canUseMic = () =>
@@ -31,7 +20,7 @@ export async function record(): Promise<Recording> {
   const parts: Blob[] = [];
   const began = performance.now();
   rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
-  // In slices, so a recorder that stops oddly (Safari) still hands back what it heard.
+  // Slice output so Safari still hands back partial audio if stopped abruptly.
   rec.start(1000);
 
   const release = () => stream.getTracks().forEach((t) => t.stop());

@@ -8,11 +8,6 @@ import type { Presence, Space } from "@/lib/store/types";
 import { Bird } from "@/components/Bird";
 import { Wobble } from "@/components/Wobble";
 
-/**
- * points: one a minute for sitting on the branch. "This branch" is this
- * deadline; "Everyone" is everyone across all your branches.
- */
-
 const pts = (ms: number) => Math.floor(ms / 60_000);
 
 export function Points({
@@ -35,7 +30,6 @@ export function Points({
   isFinished?: boolean;
 }) {
   const [scope, setScope] = useState<"branch" | "everyone">("branch");
-  // Only fetched once you ask for "Everyone".
   const all = useTotalsAcross(scope === "everyone" ? spaces.map((s) => s.id) : []);
 
   const rows = useMemo(() => {
@@ -43,8 +37,7 @@ export function Points({
       return space.members.map((uid) => {
         const p = presence[uid];
         const here = !isFinished && isSitting(p, now);
-        // Banked time, plus whatever's happened since their last heartbeat.
-        // (`now` ticks every few seconds, so it can trail the latest heartbeat; never count backwards.)
+        // Clamp elapsed time since lastSeen to 0 in case local `now` tick lags behind server heartbeat.
         const ms = (totals[uid] ?? 0) + (here ? Math.max(0, now - p.lastSeen) : 0);
         const sub = here
           ? p.asleep
