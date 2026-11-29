@@ -40,7 +40,8 @@ export type AuthErrorCode =
   | "popup-blocked"
   | "google-disabled"
   | "unauthorized-domain"
-  | "different-credential";
+  | "different-credential"
+  | "offline";
 
 export class AuthError extends Error {
   constructor(public code: AuthErrorCode) {

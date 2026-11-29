@@ -29,6 +29,7 @@ const SEAT_NARROW = 0.47;
 const SEAT_WIDE = 0.27;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const OFFLINE_ERROR = "You're offline. Check your connection and try again?";
 const isGoose = (email: string) => /@(?:[a-z0-9-]+\.)*uwaterloo\.ca$/.test(email);
 
 const finePointer = () => typeof window !== "undefined" && window.matchMedia("(pointer: fine)").matches;
@@ -70,6 +71,16 @@ export function Onboarding() {
     return () => clearTimeout(t);
   }, [resetCooldown]);
 
+  useEffect(() => {
+    if (error !== OFFLINE_ERROR && note !== OFFLINE_ERROR) return;
+    const onOnline = () => {
+      setError((e) => (e === OFFLINE_ERROR ? null : e));
+      setNote((n) => (n === OFFLINE_ERROR ? null : n));
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [error, note]);
+
   const go = (s: Step) => {
     setError(null);
     setNote(null);
@@ -90,6 +101,9 @@ export function Onboarding() {
     setBusy(true);
     try {
       go((await auth.exists(email)) ? "password" : "create");
+    } catch (err) {
+      const code = err instanceof AuthError ? err.code : null;
+      setError(code === "offline" ? OFFLINE_ERROR : "Something went sideways. Try again?");
     } finally {
       setBusy(false);
     }
@@ -111,15 +125,17 @@ export function Onboarding() {
       const code = err instanceof AuthError ? err.code : null;
       if (code === "popup-closed") return;
       setError(
-        code === "popup-blocked"
-          ? "Your browser blocked the pop-up. Allow pop-ups and try again?"
-          : code === "google-disabled"
-            ? "Google sign-in isn't enabled in Firebase yet."
-            : code === "unauthorized-domain"
-              ? "This domain isn't authorized for Google sign-in."
-              : code === "different-credential"
-                ? "You've been here before with a password. Enter your email above."
-                : "Something went sideways. Try again?",
+        code === "offline"
+          ? OFFLINE_ERROR
+          : code === "popup-blocked"
+            ? "Your browser blocked the pop-up. Allow pop-ups and try again?"
+            : code === "google-disabled"
+              ? "Google sign-in isn't enabled in Firebase yet."
+              : code === "unauthorized-domain"
+                ? "This domain isn't authorized for Google sign-in."
+                : code === "different-credential"
+                  ? "You've been here before with a password. Enter your email above."
+                  : "Something went sideways. Try again?",
       );
     } finally {
       setBusy(false);
@@ -148,11 +164,13 @@ export function Onboarding() {
         return setError("You've been here before. Your password?");
       }
       setError(
-        code === "wrong-password"
-          ? "That's not it. Try again?"
-          : code === "weak-password"
-            ? "At least 8 characters, please."
-            : "Something went sideways. Try again?",
+        code === "offline"
+          ? OFFLINE_ERROR
+          : code === "wrong-password"
+            ? "That's not it. Try again?"
+            : code === "weak-password"
+              ? "At least 8 characters, please."
+              : "Something went sideways. Try again?",
       );
     } finally {
       setBusy(false);
@@ -177,13 +195,15 @@ export function Onboarding() {
     } catch (err) {
       const code = err instanceof AuthError ? err.code : null;
       setNote(
-        code === "no-account"
-          ? "No account with that email. Go back to make one?"
-          : code === "invalid-email"
-            ? "That doesn't look like an email."
-            : code === "too-many-requests"
-              ? "Too many tries. Give it a minute before asking again."
-              : "Couldn't send the link right now. Try again?",
+        code === "offline"
+          ? OFFLINE_ERROR
+          : code === "no-account"
+            ? "No account with that email. Go back to make one?"
+            : code === "invalid-email"
+              ? "That doesn't look like an email."
+              : code === "too-many-requests"
+                ? "Too many tries. Give it a minute before asking again."
+                : "Couldn't send the link right now. Try again?",
       );
     } finally {
       setResetSending(false);
@@ -201,8 +221,9 @@ export function Onboarding() {
       await auth.updatePrefs({ onboardingCompleted: true }).catch(() => {});
       bird.current?.pat(0, 4);
       router.replace(next);
-    } catch {
-      setError("Something went sideways. Try again?");
+    } catch (err) {
+      const code = err instanceof AuthError ? err.code : null;
+      setError(code === "offline" ? OFFLINE_ERROR : "Something went sideways. Try again?");
       setBusy(false);
     }
   };

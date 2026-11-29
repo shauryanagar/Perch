@@ -9,7 +9,7 @@ import {
   updateCurrentUser,
   type Auth,
 } from "firebase/auth";
-import { getDatabase, type Database } from "firebase/database";
+import { forceWebSockets, getDatabase, type Database } from "firebase/database";
 
 const config = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY?.trim() || "",
@@ -25,6 +25,7 @@ let app: FirebaseApp | null = null;
 let lastApp: FirebaseApp | null = null;
 let tabAuth: Auth | null = null;
 let lastAuth: Auth | null = null;
+let db: Database | null = null;
 
 const fbApp = () => {
   if (!config.apiKey || !config.databaseURL || !config.projectId) {
@@ -78,4 +79,17 @@ export async function signOutTab() {
   if (uid && last.currentUser?.uid === uid) await signOut(last);
 }
 
-export const fbDb = (): Database => getDatabase(fbApp());
+export const fbDb = (): Database => {
+  if (db) return db;
+  if (typeof window !== "undefined") {
+    // Disallow JSONP long-polling fallback so a transient WebSocket failure never locks RTDB onto CSP-blocked script tags across reloads.
+    forceWebSockets();
+    try {
+      window.localStorage.removeItem("firebase:previous_websocket_failure");
+    } catch {
+      /* ignore */
+    }
+  }
+  db = getDatabase(fbApp());
+  return db;
+};

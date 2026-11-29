@@ -22,6 +22,36 @@ const emailKey = (email: string) => {
 };
 
 const ONB_KEY = (uid: string) => `perch:onboardingCompleted:${uid}`;
+const DB_TIMEOUT_MS = 8000;
+
+function assertOnline() {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    throw new AuthError("offline");
+  }
+}
+
+async function withOnlineTimeout<T>(run: () => Promise<T>, ms = DB_TIMEOUT_MS): Promise<T> {
+  assertOnline();
+  const task = run();
+  if (typeof window === "undefined") return task;
+  // Prevent unhandled rejection if the offline/timeout branch wins the race first.
+  task.catch(() => {});
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let onOffline: (() => void) | null = null;
+  try {
+    return await Promise.race([
+      task,
+      new Promise<never>((_, reject) => {
+        onOffline = () => reject(new AuthError("offline"));
+        window.addEventListener("offline", onOffline, { once: true });
+        timer = setTimeout(() => reject(new AuthError("offline")), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+    if (onOffline) window.removeEventListener("offline", onOffline);
+  }
+}
 
 function readLocalOnboarding(uid: string): boolean | undefined {
   if (typeof window === "undefined") return undefined;
@@ -45,7 +75,7 @@ function writeLocalOnboarding(uid: string, done: boolean) {
 }
 
 async function profile(u: FbUser): Promise<User> {
-  const snap = await get(ref(fbDb(), `users/${u.uid}`));
+  const snap = await withOnlineTimeout(() => get(ref(fbDb(), `users/${u.uid}`)));
   const v = (snap.val() ?? {}) as {
     name?: string;
     color?: string;
@@ -77,7 +107,11 @@ async function profile(u: FbUser): Promise<User> {
 }
 
 function fail(err: unknown): never {
+  if (err instanceof AuthError) throw err;
   const code = err instanceof FirebaseError ? err.code : "";
+  if (code === "auth/network-request-failed" || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+    throw new AuthError("offline");
+  }
   if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/too-many-requests") throw new AuthError("wrong-password");
   if (code === "auth/user-not-found") throw new AuthError("no-account");
   if (code === "auth/email-already-in-use") throw new AuthError("email-taken");
@@ -100,14 +134,16 @@ export const firebaseBackend: AuthBackend = {
     const key = emailKey(email);
     if (!key) return false;
     try {
-      return (await get(ref(fbDb(), `emails/${key}`))).exists();
-    } catch {
+      return (await withOnlineTimeout(() => get(ref(fbDb(), `emails/${key}`)))).exists();
+    } catch (err) {
+      if (err instanceof AuthError) throw err;
       return false;
     }
   },
 
   async signIn(email, password) {
     try {
+      assertOnline();
       const { user } = await signInWithEmailAndPassword(fbAuth(), email, password);
       recordSignInCheck(user.uid, user.emailVerified);
       await rememberSignIn();
@@ -121,13 +157,14 @@ export const firebaseBackend: AuthBackend = {
     // Firebase's floor is 6; ours is a little higher.
     if (password.length < 8) throw new AuthError("weak-password");
     try {
+      assertOnline();
       const { user } = await createUserWithEmailAndPassword(fbAuth(), email, password);
       const createdAt = Date.now();
-      await set(ref(fbDb(), `users/${user.uid}`), { createdAt });
+      await withOnlineTimeout(() => set(ref(fbDb(), `users/${user.uid}`), { createdAt }));
       writeLocalOnboarding(user.uid, false);
       update(ref(fbDb(), `users/${user.uid}`), { onboardingCompleted: false }).catch(() => {});
       const ek = emailKey(email);
-      if (ek) await set(ref(fbDb(), `emails/${ek}`), true).catch(() => {});
+      if (ek) await withOnlineTimeout(() => set(ref(fbDb(), `emails/${ek}`), true)).catch(() => {});
       const verify = recordNewSignUp(user.uid);
       await rememberSignIn();
       return {
@@ -146,16 +183,17 @@ export const firebaseBackend: AuthBackend = {
 
   async signInWithGoogle() {
     try {
+      assertOnline();
       const provider = new GoogleAuthProvider();
       const { user } = await signInWithPopup(fbAuth(), provider);
-      const existing = await get(ref(fbDb(), `users/${user.uid}`)).catch(() => null);
+      const existing = await withOnlineTimeout(() => get(ref(fbDb(), `users/${user.uid}`))).catch(() => null);
       if (!existing?.exists()) {
         const createdAt = Date.now();
-        await set(ref(fbDb(), `users/${user.uid}`), { createdAt });
+        await withOnlineTimeout(() => set(ref(fbDb(), `users/${user.uid}`), { createdAt }));
         writeLocalOnboarding(user.uid, false);
         update(ref(fbDb(), `users/${user.uid}`), { onboardingCompleted: false }).catch(() => {});
         const ek = user.email ? emailKey(user.email) : null;
-        if (ek) await set(ref(fbDb(), `emails/${ek}`), true).catch(() => {});
+        if (ek) await withOnlineTimeout(() => set(ref(fbDb(), `emails/${ek}`), true)).catch(() => {});
       }
       await rememberSignIn();
       return await profile(user);
@@ -182,7 +220,7 @@ export const firebaseBackend: AuthBackend = {
   async saveProfile(uid, p) {
     const u = fbAuth().currentUser;
     if (!u || u.uid !== uid) throw new AuthError("no-account");
-    await update(ref(fbDb(), `users/${uid}`), { name: p.name, color: p.color });
+    await withOnlineTimeout(() => update(ref(fbDb(), `users/${uid}`), { name: p.name, color: p.color }));
     return profile(u);
   },
 
@@ -200,12 +238,13 @@ export const firebaseBackend: AuthBackend = {
     }
     if (Object.keys(patch).length) {
       try {
-        await update(ref(fbDb(), `users/${uid}`), patch);
+        await withOnlineTimeout(() => update(ref(fbDb(), `users/${uid}`), patch));
       } catch (err) {
+        if (err instanceof AuthError) throw err;
         // If remote database rules haven't been deployed for onboardingCompleted yet, persist the rest and keep local fallback.
         if (prefs.onboardingCompleted !== undefined && Object.keys(patch).length > 1) {
           const { onboardingCompleted: _, ...rest } = patch;
-          await update(ref(fbDb(), `users/${uid}`), rest);
+          await withOnlineTimeout(() => update(ref(fbDb(), `users/${uid}`), rest));
         } else if (prefs.onboardingCompleted === undefined) {
           throw err;
         }
@@ -215,12 +254,14 @@ export const firebaseBackend: AuthBackend = {
   },
 
   async sendVerification() {
+    assertOnline();
     const u = fbAuth().currentUser;
     if (!u) throw new AuthError("no-account");
     await sendEmailVerification(u);
   },
 
   async refreshVerification() {
+    assertOnline();
     const u = fbAuth().currentUser;
     if (!u) return null;
     await u.reload();
@@ -229,6 +270,7 @@ export const firebaseBackend: AuthBackend = {
 
   async sendPasswordReset(email) {
     try {
+      assertOnline();
       await sendPasswordResetEmail(fbAuth(), email);
     } catch (err) {
       const code = err instanceof FirebaseError ? err.code : "";

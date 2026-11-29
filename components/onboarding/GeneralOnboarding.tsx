@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth/context";
-import type { User } from "@/lib/auth/types";
+import { AuthError, type User } from "@/lib/auth/types";
 import type { BirdHandle } from "@/lib/bird3d/stage";
 import { BRANCH_H, BRANCH_VB_W, branchGeometry } from "@/lib/branch";
 import { TAIL_COLORS } from "@/lib/colors";
@@ -160,7 +160,10 @@ export function GeneralOnboarding({ user }: { user: User }) {
       }
       await auth.updatePrefs({ onboardingCompleted: true });
       router.replace("/study");
-    } catch {
+    } catch (err) {
+      if (err instanceof AuthError && err.code === "offline") {
+        setNameError("You're offline. Check your connection and try again?");
+      }
       setBusy(false);
     }
   };
@@ -175,8 +178,9 @@ export function GeneralOnboarding({ user }: { user: User }) {
       await auth.saveProfile({ name: trimmed, color });
       await auth.updatePrefs({ onboardingCompleted: true });
       router.replace("/study");
-    } catch {
-      setNameError("Something went sideways. Try again?");
+    } catch (err) {
+      const code = err instanceof AuthError ? err.code : null;
+      setNameError(code === "offline" ? "You're offline. Check your connection and try again?" : "Something went sideways. Try again?");
       setBusy(false);
     }
   };
