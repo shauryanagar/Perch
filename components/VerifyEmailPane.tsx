@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { PillButton } from "./PillButton";
 import { Wobble } from "./Wobble";
 
-export type VerifyReason = "upload" | "second-signup";
+export type VerifyReason = "upload" | "voice" | "listen" | "second-signup";
 
 export function VerifyEmailPane({
   email,
@@ -26,7 +26,7 @@ export function VerifyEmailPane({
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
-  const canDismiss = reason === "upload" && !!onDismiss;
+  const canDismiss = reason !== "second-signup" && !!onDismiss;
 
   useEffect(() => {
     if (!canDismiss) return;
@@ -74,7 +74,11 @@ export function VerifyEmailPane({
   const copy =
     reason === "upload"
       ? `To hang up files, click the link we sent to ${email}.`
-      : `Before you settle in again, click the link we sent to ${email}.`;
+      : reason === "voice"
+        ? `To talk, click the link we sent to ${email}.`
+        : reason === "listen"
+          ? `To hear them, click the link we sent to ${email}.`
+          : `Before you settle in again, click the link we sent to ${email}.`;
 
   return (
     <div

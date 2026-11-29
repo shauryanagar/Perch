@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useAuth } from "@/lib/auth/context";
 import { MAX_NOTE_MS, sendVoice } from "@/lib/store/chat";
 import { joinVoice, type VoiceRoom, type VoiceState } from "./call";
 import { stayAwake } from "@/lib/awake";
@@ -21,6 +22,22 @@ export function useVoice(spaceId: string, me: string, on: boolean, asleep: boole
   const asleepRef = useRef(asleep);
   asleepRef.current = asleep;
   const busy = useRef(false);
+
+  // Unverified emails can't get on the call line (the server says no), so when someone starts
+  // talking, say why they can't hear them. Once per visit, so it doesn't nag.
+  const { user, requireVerifiedForUpload } = useAuth();
+  const needsVerify = !!user && (user.needsVerification || !user.emailVerified);
+  const askedToHear = useRef(false);
+  const someoneTalking = state.talkers.length > 0;
+  useEffect(() => {
+    if (!needsVerify) {
+      askedToHear.current = false;
+      return;
+    }
+    if (!on || !someoneTalking || askedToHear.current) return;
+    askedToHear.current = true;
+    requireVerifiedForUpload("listen");
+  }, [needsVerify, on, someoneTalking, requireVerifiedForUpload]);
 
   useEffect(() => {
     if (!on || !spaceId || !me) return;
@@ -125,7 +142,7 @@ export function useVoice(spaceId: string, me: string, on: boolean, asleep: boole
 
   const unblock = useCallback(() => room.current?.unblock(), []);
 
-  return { ...state, mode, secs, error, start, startNote, stop, scrap, unblock };
+  return { ...state, needsVerify, mode, secs, error, start, startNote, stop, scrap, unblock };
 }
 
 export type Voice = ReturnType<typeof useVoice>;

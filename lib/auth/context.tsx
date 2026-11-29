@@ -19,7 +19,7 @@ type AuthState = {
   saveProfile: (profile: { name: string; color: string }) => Promise<User>;
   updatePrefs: (prefs: UserPrefs) => Promise<User>;
   sendPasswordReset: AuthBackend["sendPasswordReset"];
-  requireVerifiedForUpload: () => boolean;
+  requireVerifiedForUpload: (reason?: "upload" | "voice" | "listen") => boolean;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -160,10 +160,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [user],
   );
 
-  const requireVerifiedForUpload = useCallback(() => {
+  const requireVerifiedForUpload = useCallback((reason: "upload" | "voice" | "listen" = "upload") => {
     if (!user) return false;
     if (user.needsVerification || !user.emailVerified) {
-      openVerification("upload");
+      openVerification(reason);
       return false;
     }
     markUserActive(user.uid);
@@ -197,7 +197,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           cooldownSec={cooldownSec}
           onCheck={checkVerification}
           onResend={sendVerificationEmail}
-          onDismiss={verifyReason === "upload" ? () => setVerifyReason(null) : undefined}
+          onDismiss={verifyReason !== "second-signup" ? () => setVerifyReason(null) : undefined}
           onSignOut={signOut}
         />
       )}

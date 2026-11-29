@@ -268,25 +268,34 @@ export function Onboarding() {
     if (h) setBirdReady(true);
   }, []);
 
-  // If WebGL is slow to wake up (or missing), don't hold the intro hostage.
-  const [gaveUp, setGaveUp] = useState(false);
+  const birdReadyRef = useRef(false);
+  birdReadyRef.current = birdReady;
+  const landedRef = useRef(false);
+  landedRef.current = landed;
+  const flightOn = useRef(false);
+
+  // If WebGL is slow to wake up (or missing), don't hold the intro hostage. And whatever
+  // happens to the flight, the card still turns up.
   useEffect(() => {
     if (step !== "intro") return;
-    const t = setTimeout(() => setGaveUp(true), 2500);
-    return () => clearTimeout(t);
+    const slow = setTimeout(() => {
+      if (!birdReadyRef.current) setLanded(true);
+    }, 2500);
+    const backstop = setTimeout(() => setLanded(true), 8000);
+    return () => {
+      clearTimeout(slow);
+      clearTimeout(backstop);
+    };
   }, [step]);
 
   useEffect(() => {
-    if (step !== "intro" || landed || flying) return;
+    if (step !== "intro" || landedRef.current || flightOn.current) return;
     if (reducedMotion()) {
       setFlying(true);
       setLanded(true);
       return;
     }
-    if (!birdReady) {
-      if (gaveUp) setLanded(true);
-      return;
-    }
+    if (!birdReady) return;
 
     const main = mainRef.current;
     const seat = seatRef.current;
@@ -329,6 +338,7 @@ export function Onboarding() {
         offset: t,
       });
     }
+    flightOn.current = true;
     setFlying(true);
 
     let anim: Animation | null = null;
@@ -348,12 +358,13 @@ export function Onboarding() {
       };
     });
     return () => {
+      flightOn.current = false;
       cancelAnimationFrame(startRaf);
       if (takeoffTimer) clearTimeout(takeoffTimer);
       if (landedTimer) clearTimeout(landedTimer);
       anim?.cancel();
     };
-  }, [step, birdReady, gaveUp, landed, flying, facingRight]);
+  }, [step, birdReady, facingRight]);
 
   useEffect(() => {
     if (!landed || !trail.length) return;

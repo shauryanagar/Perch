@@ -1,5 +1,6 @@
 "use client";
 
+import { useAuth } from "@/lib/auth/context";
 import type { User } from "@/lib/auth/types";
 import { joinNames } from "@/lib/store/views";
 import { mmss, type Voice } from "@/lib/voice/useVoice";
@@ -27,6 +28,7 @@ export function voiceLine(v: Voice, people: Record<string, User>): { text: strin
   if (v.error === "send") return { text: "That note didn't make it. Try again?" };
   if (v.mode === "starting") return { text: "Waiting on your mic." };
   if (v.mode === "live") {
+    if (v.lineDown && v.needsVerify) return { text: "Verify your email to talk to the branch." };
     if (v.lineDown) return { text: "Can't get through right now. Your network might be blocking calls." };
     const reach = v.hearers.filter((u) => !v.unreachable.includes(u));
     if (v.unreachable.length) {
@@ -37,6 +39,7 @@ export function voiceLine(v: Voice, people: Record<string, User>): { text: strin
   }
   if (v.mode === "note") return { text: "Nobody's here, so it's a voice note. They'll get it when they land." };
   if (v.mode === "sending") return { text: "Leaving it on the branch." };
+  if (v.talkers.length && v.needsVerify) return { text: `${names(v.talkers, people)} ${v.talkers.length > 1 ? "are" : "is"} talking. Verify your email to hear.` };
   if (v.talkers.length) return { text: `${names(v.talkers, people)} ${v.talkers.length > 1 ? "are" : "is"} talking.` };
   if (v.hearers.length) {
     const can = `${names(v.hearers, people)} can hear you.`;
@@ -47,8 +50,13 @@ export function voiceLine(v: Voice, people: Record<string, User>): { text: strin
 }
 
 export function Talk({ voice, people, unread, onChat }: { voice: Voice; people: Record<string, User>; unread: boolean; onChat: () => void }) {
+  const { requireVerifiedForUpload } = useAuth();
   const busy = voice.mode === "live" || voice.mode === "note" || voice.mode === "starting";
   const line = voiceLine(voice, people);
+  const onTalk = () => {
+    if (!requireVerifiedForUpload("voice")) return;
+    voice.start();
+  };
   const label =
     voice.mode === "live"
       ? "Done talking"
@@ -70,7 +78,7 @@ export function Talk({ voice, people, unread, onChat }: { voice: Voice; people: 
           className={`talk-btn ${busy ? "is-recording" : ""}`}
           aria-pressed={busy}
           disabled={voice.mode === "sending" || voice.mode === "starting"}
-          onClick={busy ? voice.stop : voice.start}
+          onClick={busy ? voice.stop : onTalk}
         >
           <span className="talk-label">
             {voice.mode === "idle" && <Mic />}

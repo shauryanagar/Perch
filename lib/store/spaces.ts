@@ -52,6 +52,12 @@ function sitterKey(uid: string): string {
 const write = (updates: Record<string, unknown>) =>
   update(ref(fbDb()), updates).catch(() => console.warn("perch: that didn't save. Are you online?"));
 
+/** The "who's sitting" preview on the invite page. Kept apart from presence so it can never stop you sitting. */
+const writeSitter = (code: string | undefined, uid: string, value: unknown) => {
+  if (!code) return;
+  update(ref(fbDb()), { [`${P.code(code)}/sitters/${sitterKey(uid)}`]: value }).catch(() => {});
+};
+
 // ───────────── names ─────────────
 
 /** "Assignment 9" → "A9", like people actually write it. Everything else stays as typed. */
@@ -538,19 +544,14 @@ export function sit(spaceId: string, uid: string) {
   const since = isSitting(p, now) ? p.since : now;
   const sp = peek<RawSpace | null>(P.space(spaceId), null);
   const u = people.map[uid];
-  const updates: Record<string, unknown> = {
-    [`${P.presence(spaceId)}/${uid}`]: { since, lastSeen: now, asleep: false },
-  };
-  if (sp?.code) {
-    updates[`${P.code(sp.code)}/sitters/${sitterKey(uid)}`] = {
-      name: u?.name ?? "someone",
-      ...(u?.color ? { color: u.color } : {}),
-      asleep: false,
-      since,
-      lastSeen: now,
-    };
-  }
-  write(updates);
+  write({ [`${P.presence(spaceId)}/${uid}`]: { since, lastSeen: now, asleep: false } });
+  writeSitter(sp?.code, uid, {
+    name: u?.name ?? "someone",
+    ...(u?.color ? { color: u.color } : {}),
+    asleep: false,
+    since,
+    lastSeen: now,
+  });
 }
 
 /** Called every HEARTBEAT_MS while sitting: keeps you on the branch and banks the time. */
@@ -562,21 +563,18 @@ export function heartbeat(spaceId: string, uid: string, asleep: boolean) {
   const delta = Math.max(0, Math.min(now - p.lastSeen, 3 * 60_000));
   const sp = peek<RawSpace | null>(P.space(spaceId), null);
   const u = people.map[uid];
-  const updates: Record<string, unknown> = {
+  write({
     [`${P.presence(spaceId)}/${uid}/lastSeen`]: now,
     [`${P.presence(spaceId)}/${uid}/asleep`]: asleep,
     ...(delta ? { [`${P.totals(spaceId)}/${uid}`]: increment(delta) } : {}),
-  };
-  if (sp?.code) {
-    updates[`${P.code(sp.code)}/sitters/${sitterKey(uid)}`] = {
-      name: u?.name ?? "someone",
-      ...(u?.color ? { color: u.color } : {}),
-      asleep,
-      since: p.since,
-      lastSeen: now,
-    };
-  }
-  write(updates);
+  });
+  writeSitter(sp?.code, uid, {
+    name: u?.name ?? "someone",
+    ...(u?.color ? { color: u.color } : {}),
+    asleep,
+    since: p.since,
+    lastSeen: now,
+  });
 }
 
 /** Stand up. Returns the sitting that just ended (for the "that's a night" card). */
@@ -592,8 +590,8 @@ export function flyOff(spaceId: string, uid: string, at = serverNow()): Sitting 
     [`${P.presence(spaceId)}/${uid}`]: { lastSeen: end, asleep: false },
     [`sessions/${spaceId}/${ended.id}`]: ended,
     ...(delta ? { [`${P.totals(spaceId)}/${uid}`]: increment(delta) } : {}),
-    ...(sp?.code ? { [`${P.code(sp.code)}/sitters/${sitterKey(uid)}`]: null } : {}),
   });
+  writeSitter(sp?.code, uid, null);
   recordStudyLog(ended);
   return ended;
 }
