@@ -20,6 +20,7 @@ type AuthState = {
   signOut: () => Promise<void>;
   saveProfile: (profile: { name: string; color: string }) => Promise<User>;
   updatePrefs: (prefs: UserPrefs) => Promise<User>;
+  sendPasswordReset: AuthBackend["sendPasswordReset"];
   /** Returns true if allowed to upload; otherwise opens the verification pane and returns false. */
   requireVerifiedForUpload: () => boolean;
 };
@@ -187,6 +188,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signOut,
       saveProfile,
       updatePrefs,
+      sendPasswordReset: backend.sendPasswordReset,
       requireVerifiedForUpload,
     }),
     [ready, user, signIn, signUp, signInWithGoogle, signOut, saveProfile, updatePrefs, requireVerifiedForUpload],

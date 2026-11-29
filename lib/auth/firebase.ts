@@ -4,6 +4,7 @@ import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
   sendEmailVerification,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   type User as FbUser,
@@ -234,6 +235,18 @@ export const firebaseBackend: AuthBackend = {
     if (!u) return null;
     await u.reload();
     return profile(u);
+  },
+
+  async sendPasswordReset(email) {
+    try {
+      await sendPasswordResetEmail(fbAuth(), email);
+    } catch (err) {
+      const code = err instanceof FirebaseError ? err.code : "";
+      if (code === "auth/invalid-email") throw new AuthError("invalid-email");
+      if (code === "auth/too-many-requests") throw new AuthError("too-many-requests");
+      if (code === "auth/user-not-found") throw new AuthError("no-account");
+      fail(err);
+    }
   },
 
   onChange(cb) {

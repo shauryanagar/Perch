@@ -71,11 +71,21 @@ export function Onboarding() {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [resetSending, setResetSending] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
+  const [resetCooldown, setResetCooldown] = useState(0);
 
+  useEffect(() => {
+    if (resetCooldown <= 0) return;
+    const t = setTimeout(() => setResetCooldown((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [resetCooldown]);
 
   const go = (s: Step) => {
     setError(null);
     setNote(null);
+    setResetSent(false);
+    setResetCooldown(0);
     setStep(s);
   };
 
@@ -165,6 +175,32 @@ export function Onboarding() {
   const back = () => {
     setPassword("");
     go("email");
+  };
+
+  const requestReset = async () => {
+    if (busy || resetSending || resetCooldown > 0) return;
+    setError(null);
+    setNote(null);
+    setResetSending(true);
+    try {
+      await auth.sendPasswordReset(email);
+      setResetSent(true);
+      setResetCooldown(60);
+      setNote(`Sent a reset link to ${email}. Check spam if it takes a minute.`);
+    } catch (err) {
+      const code = err instanceof AuthError ? err.code : null;
+      setNote(
+        code === "no-account"
+          ? "No account with that email. Go back to make one?"
+          : code === "invalid-email"
+            ? "That doesn't look like an email."
+            : code === "too-many-requests"
+              ? "Too many tries. Give it a minute before asking again."
+              : "Couldn't send the link right now. Try again?",
+      );
+    } finally {
+      setResetSending(false);
+    }
   };
 
   // ── name ──
@@ -370,7 +406,7 @@ export function Onboarding() {
                 type="email"
                 value={email}
                 onChange={(e) => onEmailChange(e.target.value)}
-                placeholder="you@school.edu"
+                placeholder="you@uwaterloo.ca"
                 aria-describedby="email-hint"
                 aria-invalid={!!error}
                 autoComplete="username"
@@ -438,10 +474,25 @@ export function Onboarding() {
               </PillButton>
               {step === "password" ? (
                 <p className="onb-foot">
-                  <button type="button" className="onb-link" onClick={() => setNote("Not wired up yet. Test mode never sends email.")}>
-                    Forgot it? Email me a link
+                  <button
+                    type="button"
+                    className="onb-link"
+                    disabled={busy || resetSending || resetCooldown > 0}
+                    onClick={requestReset}
+                  >
+                    {resetSending
+                      ? "Sending…"
+                      : resetCooldown > 0
+                        ? `Send it again (${resetCooldown}s)`
+                        : resetSent
+                          ? "Send it again"
+                          : "Forgot it? Email me a link"}
                   </button>
-                  {note && <span className="onb-note">{note}</span>}
+                  {note && (
+                    <span className="onb-note" aria-live="polite">
+                      {note}
+                    </span>
+                  )}
                 </p>
               ) : (
                 <p className="onb-foot">(new here, so this makes your account)</p>

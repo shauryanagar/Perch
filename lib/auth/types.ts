@@ -52,6 +52,8 @@ export type AuthErrorCode =
   | "email-taken"
   | "no-account"
   | "weak-password"
+  | "invalid-email"
+  | "too-many-requests"
   | "popup-closed"
   | "popup-blocked"
   | "google-disabled"
@@ -77,6 +79,7 @@ export interface AuthBackend {
   updatePrefs(uid: string, prefs: UserPrefs): Promise<User>;
   sendVerification(): Promise<void>;
   refreshVerification(): Promise<User | null>;
+  sendPasswordReset(email: string): Promise<void>;
   /** Signed out (or in as someone else) behind the app's back: a token expired, say. */
   onChange(cb: (u: User | null) => void): () => void;
 }

@@ -902,9 +902,14 @@ button {
   border-radius: 6px;
 }
 
-.onb-link:hover {
+.onb-link:hover:not(:disabled) {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.onb-link:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .onb-link:focus-visible {
