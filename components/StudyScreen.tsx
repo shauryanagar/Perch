@@ -179,9 +179,11 @@ export function StudyScreen({ user, onSignOut }: { user: User & { name: string }
           views.map((v) => <Branch key={v.id} space={v} />)
         )}
 
-        <PillButton seedKey="new-space:bottom" estWidth={320} size="lg" className="bottom-new" onClick={addSpace}>
-          New space
-        </PillButton>
+        {views.length > 0 && (
+          <PillButton seedKey="new-space:bottom" estWidth={320} size="lg" className="bottom-new" onClick={addSpace}>
+            New space
+          </PillButton>
+        )}
 
         <div className="main-foot">{foot}</div>
       </main>

@@ -2,14 +2,14 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { get, increment, onValue, ref, set, update } from "firebase/database";
-import { fbDb } from "@/lib/firebase/app";
+import { fbAuth, fbDb } from "@/lib/firebase/app";
 import type { User } from "@/lib/auth/types";
 import type { EmoteId, HatId, LowerId } from "@/lib/bird3d/params";
 import { ARCHIVE_MS, dueEndMs } from "@/lib/dates";
-import { deleteBlob } from "./blobs";
+import { deleteBlob, migrateBlob } from "./blobs";
 import { peek, rewatch, serverNow, useLoaded, usePath, usePaths } from "./live";
 import { recordStudyLog } from "./stats";
-import { MAX_BIRDS, type HungFile, type Presence, type Sitting, type Space } from "./types";
+import { MAX_BIRDS, type HungFile, type InvitePreview, type Presence, type Sitting, type Space } from "./types";
 
 export const STALE_MS = 150_000;
 export const HEARTBEAT_MS = 15_000;
@@ -24,8 +24,30 @@ const P = {
   files: (id: string) => `files/${id}`,
 };
 
-const uid8 = () => Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 6);
+const ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz";
+function randomToken(len: number): string {
+  const bytes = new Uint8Array(len);
+  if (typeof globalThis.crypto?.getRandomValues === "function") {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < len; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  let out = "";
+  for (let i = 0; i < len; i++) out += ALPHABET[bytes[i] % ALPHABET.length];
+  return out;
+}
+
+const uid8 = () => Date.now().toString(36).slice(-4) + randomToken(4);
 export const newId = (p: string) => `${p}-${uid8()}`;
+
+function sitterKey(uid: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < uid.length; i++) {
+    h ^= uid.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return `s${(h >>> 0).toString(36)}`;
+}
 
 const write = (updates: Record<string, unknown>) =>
   update(ref(fbDb()), updates).catch(() => console.warn("perch: that didn't save. Are you online?"));
@@ -80,8 +102,8 @@ function slug(course: string, task: string) {
     words.length > 1
       ? words.map((w) => (/\d/.test(w) ? w.replace(/\D/g, "") : (w[0] ?? "").replace(/[^a-z0-9]/g, ""))).join("")
       : (words[0] ?? "").replace(/[^a-z0-9]/g, "").slice(0, 8);
-  // A random tail so two MATH 137 A9 spaces don't collide (and so links can't be guessed).
-  return [c, t, Math.random().toString(36).slice(2, 7)].filter(Boolean).join("-");
+  // A CSPRNG random tail so two MATH 137 A9 spaces don't collide and links cannot be enumerated.
+  return [c, t, randomToken(12)].filter(Boolean).join("-");
 }
 
 // ───────────── lifecycle (finished + 30-day expiry) ─────────────
@@ -118,6 +140,9 @@ export async function stampFinishedSpace(s: Space, now = serverNow()) {
   if (s.finishedAt == null) updates[`${P.space(s.id)}/finishedAt`] = fin;
   if (s.expiresAt == null) updates[`${P.space(s.id)}/expiresAt`] = exp;
   if (Object.keys(updates).length) await write(updates);
+  if (s.finishedAt == null) {
+    set(ref(fbDb(), `${P.code(s.code)}/finishedAt`), fin).catch(() => {});
+  }
 }
 
 const purgedIds = new Set<string>();
@@ -144,9 +169,7 @@ export async function purgeExpiredSpace(s: Space, now = serverNow(), migrateToId
       const filesSnap = await get(ref(fbDb(), P.files(s.id)));
       const oldFiles = (filesSnap.val() as Record<string, HungFile> | null) ?? {};
       for (const f of Object.values(oldFiles)) {
-        const blobSnap = await get(ref(fbDb(), `blobs/${s.id}/${f.blob}`));
-        const blobVal = blobSnap.val();
-        if (blobVal) await set(ref(fbDb(), `blobs/${migrateToId}/${f.blob}`), blobVal);
+        await migrateBlob(s.id, migrateToId, f.blob, f.by);
         await set(ref(fbDb(), `${P.files(migrateToId)}/${f.id}`), f);
       }
     }
@@ -158,6 +181,7 @@ export async function purgeExpiredSpace(s: Space, now = serverNow(), migrateToId
       [`boards/${s.id}`]: null,
       [`marks/${s.id}`]: null,
       [`blobs/${s.id}`]: null,
+      [`blobSlots/${s.id}`]: null,
       [`chat/${s.id}`]: null,
       [`chatRead/${s.id}`]: null,
       [`live/${s.id}`]: null,
@@ -175,7 +199,10 @@ export async function purgeExpiredSpace(s: Space, now = serverNow(), migrateToId
 // ───────────── spaces ─────────────
 
 /** As stored: members is { uid: when they joined }. */
-type RawSpace = Omit<Space, "members"> & { members?: Record<string, number> };
+type RawSpace = Omit<Space, "members"> & {
+  members?: Record<string, number>;
+  seats?: Record<string, { uid: string; code: string }>;
+};
 
 const shaped = new WeakMap<object, Space>();
 function toSpace(raw: RawSpace | null | undefined): Space | null {
@@ -183,10 +210,11 @@ function toSpace(raw: RawSpace | null | undefined): Space | null {
   let s = shaped.get(raw);
   if (!s) {
     const m = raw.members ?? {};
+    const { seats: _seats, ...rest } = raw;
     // In the order they joined: that's the order of seats on the invite page.
-    s = { ...raw, members: Object.keys(m).sort((a, b) => m[a] - m[b] || (a < b ? -1 : 1)) };
+    s = { ...rest, members: Object.keys(m).sort((a, b) => m[a] - m[b] || (a < b ? -1 : 1)) };
     shaped.set(raw, s);
-    s.members.forEach(wantUser);
+    s.members.forEach((uid) => wantUser(uid, s!.id));
   }
   return s;
 }
@@ -201,9 +229,16 @@ export function createSpace(
   extras.forEach((uid, i) => {
     membersMap[uid] = now + i + 1;
   });
+  const code = slug(input.course, input.task);
+  const seats: Record<string, { uid: string; code: string }> = {};
+  const slots: Record<string, true> = {};
+  [by, ...extras].forEach((uid, i) => {
+    seats[String(i)] = { uid, code };
+    slots[String(i)] = true;
+  });
   const raw: RawSpace = {
-    id: `s-${uid8()}${Math.random().toString(36).slice(2, 8)}`,
-    code: slug(input.course, input.task),
+    id: `s-${uid8()}${randomToken(6)}`,
+    code,
     course: input.course.trim().toUpperCase(),
     task: input.task.trim(),
     due: input.due,
@@ -212,26 +247,77 @@ export function createSpace(
     createdBy: by,
     createdAt: now,
     members: membersMap,
+    seats,
   };
-  const primary = write({ [P.space(raw.id)]: raw, [P.code(raw.code)]: raw.id, [`${P.mine(by)}/${raw.id}`]: true });
+  const hostName = people.map[by]?.name;
+  const invite: InvitePreview = {
+    id: raw.id,
+    course: raw.course,
+    task: raw.task,
+    due: raw.due,
+    dueAt: raw.dueAt,
+    ...(hostName ? { host: hostName } : {}),
+    slots,
+  };
+  const primary = write({ [P.space(raw.id)]: raw, [`${P.mine(by)}/${raw.id}`]: true }).then(async () => {
+    if (!invite.host) {
+      const nameSnap = await get(ref(fbDb(), `users/${by}/name`)).catch(() => null);
+      const name = nameSnap?.val();
+      if (typeof name === "string" && name) invite.host = name;
+    }
+    await write({ [P.code(raw.code)]: invite });
+  });
   if (extras.length) {
     primary.then(() => {
-      const extraWrites: Record<string, true> = {};
-      for (const uid of extras) extraWrites[`${P.mine(uid)}/${raw.id}`] = true;
+      const extraWrites: Record<string, unknown> = {};
+      for (const uid of extras) {
+        extraWrites[`${P.mine(uid)}/${raw.id}`] = true;
+        extraWrites[`mates/${uid}/${by}`] = raw.id;
+        extraWrites[`mates/${by}/${uid}`] = raw.id;
+      }
       write(extraWrites);
     });
   }
-  return { ...raw, members: [by, ...extras] };
+  const { seats: _seats, ...rest } = raw;
+  return { ...rest, members: [by, ...extras] };
 }
 
-/** Uses the copy of the space this tab is already showing (the link page), so it answers at once. */
-export function joinSpace(id: string, uid: string): "ok" | "full" | "missing" {
-  const s = toSpace(peek<RawSpace | null>(P.space(id), null));
-  if (!s) return "missing";
-  if (s.members.includes(uid)) return "ok";
-  if (s.members.length >= MAX_BIRDS) return "full";
-  write({ [`${P.space(id)}/members/${uid}`]: serverNow(), [`${P.mine(uid)}/${id}`]: true }).then(rewatch);
-  return "ok";
+/** Claims one of the 6 seat slots using the invite code and adds the user to the space. */
+export async function joinSpace(
+  id: string,
+  uid: string,
+  code: string,
+  takenSlots?: Record<string, boolean>,
+): Promise<"ok" | "full" | "missing"> {
+  if (!id || !uid || !code) return "missing";
+  const already = peek<boolean | null>(`${P.mine(uid)}/${id}`, null);
+  if (already) return "ok";
+
+  const order = Array.from({ length: MAX_BIRDS }, (_, i) => String(i));
+  const candidates = [
+    ...order.filter((slot) => !takenSlots?.[slot]),
+    ...order.filter((slot) => takenSlots?.[slot]),
+  ];
+  for (const slot of candidates) {
+    try {
+      await update(ref(fbDb()), {
+        [`${P.space(id)}/seats/${slot}`]: { uid, code },
+        [`${P.space(id)}/members/${uid}`]: serverNow(),
+        [`${P.mine(uid)}/${id}`]: true,
+      });
+      set(ref(fbDb(), `${P.code(code)}/slots/${slot}`), true).catch(() => {});
+      rewatch();
+      return "ok";
+    } catch {
+      const mem = await get(ref(fbDb(), `${P.space(id)}/members/${uid}`)).catch(() => null);
+      if (mem?.exists()) {
+        await set(ref(fbDb(), `${P.mine(uid)}/${id}`), true).catch(() => {});
+        rewatch();
+        return "ok";
+      }
+    }
+  }
+  return "full";
 }
 
 const NO_IDS: Record<string, true> = {};
@@ -346,13 +432,25 @@ export function useSpace(id: string | undefined): Space | null {
 /** False while we're still asking; lets a screen wait instead of saying "not here". */
 export const useSpaceLoaded = (id: string | undefined) => useLoaded(id ? P.space(id) : null);
 
-export function useSpaceByCode(code: string | undefined): { space: Space | null; loaded: boolean } {
+export function useInviteByCode(code: string | undefined): { invite: InvitePreview | null; loaded: boolean } {
   const codePath = code ? P.code(code) : null;
-  const id = usePath<string | null>(codePath, null);
-  const codeLoaded = useLoaded(codePath);
-  const space = useSpace(id ?? undefined);
-  const spaceLoaded = useLoaded(id ? P.space(id) : null);
-  return { space, loaded: codeLoaded && (!id || spaceLoaded) };
+  const raw = usePath<InvitePreview | string | null>(codePath, null);
+  const loaded = useLoaded(codePath);
+  const invite = useMemo<InvitePreview | null>(() => {
+    if (!raw) return null;
+    if (typeof raw === "string") return { id: raw, course: "", task: "", due: "" };
+    if (typeof raw === "object" && typeof raw.id === "string") return raw;
+    return null;
+  }, [raw]);
+  return { invite, loaded };
+}
+
+export function useIsMember(spaceId: string | undefined, uid: string | undefined): boolean {
+  return usePath<boolean>(spaceId && uid ? `${P.mine(uid)}/${spaceId}` : null, false);
+}
+
+export function useIsMemberKnown(spaceId: string | undefined, uid: string | undefined): boolean {
+  return useLoaded(spaceId && uid ? `${P.mine(uid)}/${spaceId}` : null);
 }
 
 // ───────────── people ─────────────
@@ -362,40 +460,55 @@ export function useSpaceByCode(code: string | undefined): { space: Space | null;
  * (a member of a space this tab has loaded) gets looked up once and kept live.
  */
 const people = { map: {} as Record<string, User>, subs: new Set<() => void>(), wanted: new Set<string>() };
+const mateLinks = new Set<string>();
 
-function wantUser(uid: string) {
-  if (people.wanted.has(uid) || typeof window === "undefined") return;
+function wantUser(uid: string, spaceId?: string) {
+  if (typeof window === "undefined") return;
+  const me = fbAuth().currentUser?.uid;
+  const mateKey = me && spaceId && uid !== me ? `${spaceId}:${uid}` : null;
+  const linkPromise =
+    mateKey && !mateLinks.has(mateKey)
+      ? (mateLinks.add(mateKey),
+        update(ref(fbDb()), {
+          [`mates/${uid}/${me}`]: spaceId,
+          [`mates/${me}/${uid}`]: spaceId,
+        }).catch(() => mateLinks.delete(mateKey)))
+      : Promise.resolve();
+  if (people.wanted.has(uid)) return;
   people.wanted.add(uid);
-  onValue(
-    ref(fbDb(), `users/${uid}`),
-    (snap) => {
-      const v = snap.val() as {
-        name?: string;
-        color?: string;
-        hat?: HatId;
-        lower?: LowerId;
-        emote?: EmoteId;
-        dailyGoalMinutes?: number;
-        createdAt?: number;
-      } | null;
-      people.map = {
-        ...people.map,
-        [uid]: {
-          uid,
-          email: "",
-          name: v?.name,
-          color: v?.color,
-          hat: v?.hat,
-          lower: v?.lower,
-          emote: v?.emote,
-          dailyGoalMinutes: v?.dailyGoalMinutes,
-          createdAt: v?.createdAt ?? 0,
-        },
-      };
-      people.subs.forEach((l) => l());
-    },
-    () => people.wanted.delete(uid),
-  );
+  void linkPromise.then(() => {
+    if (!people.wanted.has(uid)) return;
+    onValue(
+      ref(fbDb(), `users/${uid}`),
+      (snap) => {
+        const v = snap.val() as {
+          name?: string;
+          color?: string;
+          hat?: HatId;
+          lower?: LowerId;
+          emote?: EmoteId;
+          dailyGoalMinutes?: number;
+          createdAt?: number;
+        } | null;
+        people.map = {
+          ...people.map,
+          [uid]: {
+            uid,
+            email: "",
+            name: v?.name,
+            color: v?.color,
+            hat: v?.hat,
+            lower: v?.lower,
+            emote: v?.emote,
+            dailyGoalMinutes: v?.dailyGoalMinutes,
+            createdAt: v?.createdAt ?? 0,
+          },
+        };
+        people.subs.forEach((l) => l());
+      },
+      () => people.wanted.delete(uid),
+    );
+  });
 }
 
 const NO_PEOPLE: Record<string, User> = {};
@@ -422,7 +535,22 @@ export const isSitting = (p: Presence | undefined, now = serverNow()): p is Pres
 export function sit(spaceId: string, uid: string) {
   const now = serverNow();
   const p = peek<PresenceMap>(P.presence(spaceId), NO_PRESENCE)[uid];
-  write({ [`${P.presence(spaceId)}/${uid}`]: { since: isSitting(p, now) ? p.since : now, lastSeen: now, asleep: false } });
+  const since = isSitting(p, now) ? p.since : now;
+  const sp = peek<RawSpace | null>(P.space(spaceId), null);
+  const u = people.map[uid];
+  const updates: Record<string, unknown> = {
+    [`${P.presence(spaceId)}/${uid}`]: { since, lastSeen: now, asleep: false },
+  };
+  if (sp?.code) {
+    updates[`${P.code(sp.code)}/sitters/${sitterKey(uid)}`] = {
+      name: u?.name ?? "someone",
+      ...(u?.color ? { color: u.color } : {}),
+      asleep: false,
+      since,
+      lastSeen: now,
+    };
+  }
+  write(updates);
 }
 
 /** Called every HEARTBEAT_MS while sitting: keeps you on the branch and banks the time. */
@@ -432,11 +560,23 @@ export function heartbeat(spaceId: string, uid: string, asleep: boolean) {
   if (!p || p.since == null) return;
   // Hidden tabs tick slowly; never bank more than a few minutes from one beat.
   const delta = Math.max(0, Math.min(now - p.lastSeen, 3 * 60_000));
-  write({
+  const sp = peek<RawSpace | null>(P.space(spaceId), null);
+  const u = people.map[uid];
+  const updates: Record<string, unknown> = {
     [`${P.presence(spaceId)}/${uid}/lastSeen`]: now,
     [`${P.presence(spaceId)}/${uid}/asleep`]: asleep,
     ...(delta ? { [`${P.totals(spaceId)}/${uid}`]: increment(delta) } : {}),
-  });
+  };
+  if (sp?.code) {
+    updates[`${P.code(sp.code)}/sitters/${sitterKey(uid)}`] = {
+      name: u?.name ?? "someone",
+      ...(u?.color ? { color: u.color } : {}),
+      asleep,
+      since: p.since,
+      lastSeen: now,
+    };
+  }
+  write(updates);
 }
 
 /** Stand up. Returns the sitting that just ended (for the "that's a night" card). */
@@ -447,23 +587,25 @@ export function flyOff(spaceId: string, uid: string, at = serverNow()): Sitting 
   const delta = Math.max(0, Math.min(end - p.lastSeen, 3 * 60_000));
   // Named after the sit-down itself, so two tabs tidying up the same closed laptop write one record, not two.
   const ended: Sitting = { id: `t-${uid.slice(0, 8)}-${p.since.toString(36)}`, uid, spaceId, start: p.since, end };
+  const sp = peek<RawSpace | null>(P.space(spaceId), null);
   write({
     [`${P.presence(spaceId)}/${uid}`]: { lastSeen: end, asleep: false },
     [`sessions/${spaceId}/${ended.id}`]: ended,
     ...(delta ? { [`${P.totals(spaceId)}/${uid}`]: increment(delta) } : {}),
+    ...(sp?.code ? { [`${P.code(sp.code)}/sitters/${sitterKey(uid)}`]: null } : {}),
   });
   recordStudyLog(ended);
   return ended;
 }
 
-/** Anyone whose heartbeat stopped (closed laptop, crashed tab) gets stood up at their last beat. */
+/** Stand up your own stale sessions (closed laptop, crashed tab) at their last beat. */
 export function reapStale(spaceIds: string[]) {
+  const me = fbAuth().currentUser?.uid;
+  if (!me) return;
   const now = serverNow();
   for (const id of spaceIds) {
-    const m = peek<PresenceMap>(P.presence(id), NO_PRESENCE);
-    for (const [uid, p] of Object.entries(m)) {
-      if (p.since != null && now - p.lastSeen >= STALE_MS) flyOff(id, uid, p.lastSeen);
-    }
+    const p = peek<PresenceMap>(P.presence(id), NO_PRESENCE)[me];
+    if (p && p.since != null && now - p.lastSeen >= STALE_MS) flyOff(id, me, p.lastSeen);
   }
 }
 
@@ -581,10 +723,12 @@ export function hangUp(spaceId: string, file: HungFile) {
 
 export function takeDown(spaceId: string, fileId: string) {
   const f = peek<Record<string, HungFile>>(P.files(spaceId), NO_FILES)[fileId];
-  set(ref(fbDb(), `${P.files(spaceId)}/${fileId}`), null).catch(() => {});
+  // Clear marks in the same atomic write while files/$spaceId/$fileId still exists for owner verification.
+  update(ref(fbDb()), {
+    [`marks/${spaceId}/${fileId}`]: null,
+    [`${P.files(spaceId)}/${fileId}`]: null,
+  }).catch(() => {});
   if (f) deleteBlob(spaceId, f.blob);
-  // Whatever was drawn on it goes with it.
-  set(ref(fbDb(), `marks/${spaceId}/${fileId}`), null).catch(() => {});
 }
 
 // ───────────── whiteboard ─────────────

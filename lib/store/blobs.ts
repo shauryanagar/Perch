@@ -1,10 +1,11 @@
 "use client";
 
-import { get, ref, set } from "firebase/database";
-import { fbDb } from "@/lib/firebase/app";
+import { get, ref, set, update } from "firebase/database";
+import { fbAuth, fbDb } from "@/lib/firebase/app";
 
 const PIECE = 240 * 1024;
 const MAX_CHUNKS = 64;
+const MAX_BLOBS_PER_SPACE = 200;
 const DB = "perch-blobs";
 const STORE = "blobs";
 
@@ -82,16 +83,70 @@ function fromBase64(s: string): Uint8Array<ArrayBuffer> | null {
   }
 }
 
+async function claimBlobSlot(spaceId: string, blobId: string, uid: string): Promise<string> {
+  const existing = await get(ref(fbDb(), `blobSlots/${spaceId}`)).catch(() => null);
+  const used = (existing?.val() as Record<string, unknown> | null) ?? {};
+  for (let i = 0; i < MAX_BLOBS_PER_SPACE; i++) {
+    const slot = String(i);
+    if (used[slot]) continue;
+    try {
+      await set(ref(fbDb(), `blobSlots/${spaceId}/${slot}`), { id: blobId, by: uid });
+      await update(ref(fbDb()), {
+        [`blobs/${spaceId}/${blobId}/by`]: uid,
+        [`blobs/${spaceId}/${blobId}/slot`]: slot,
+      });
+      return slot;
+    } catch {
+      await set(ref(fbDb(), `blobSlots/${spaceId}/${slot}`), null).catch(() => {});
+    }
+  }
+  throw new Error("too-many-blobs");
+}
+
 export async function putBlob(spaceId: string, id: string, blob: Blob) {
+  const uid = fbAuth().currentUser?.uid;
+  if (!uid) throw new Error("signed-out");
   const base = `blobs/${spaceId}/${id}`;
   const n = Math.max(1, Math.ceil(blob.size / PIECE));
   if (n > MAX_CHUNKS) throw new Error("too-big");
-  for (let i = 0; i < n; i++) {
-    await set(ref(fbDb(), `${base}/chunks/${i}`), await toBase64(blob.slice(i * PIECE, (i + 1) * PIECE)));
+  const slot = await claimBlobSlot(spaceId, id, uid);
+  try {
+    for (let i = 0; i < n; i++) {
+      await set(ref(fbDb(), `${base}/chunks/${i}`), await toBase64(blob.slice(i * PIECE, (i + 1) * PIECE)));
+    }
+    // Written last: a blob without this is an upload that never finished.
+    await set(ref(fbDb(), `${base}/meta`), { type: blob.type || "application/octet-stream", size: blob.size, n });
+  } catch (err) {
+    await update(ref(fbDb()), { [base]: null, [`blobSlots/${spaceId}/${slot}`]: null }).catch(() => {});
+    throw err;
   }
-  // Written last: a blob without this is an upload that never finished.
-  await set(ref(fbDb(), `${base}/meta`), { type: blob.type || "application/octet-stream", size: blob.size, n });
   cachePut(`${spaceId}/${id}`, blob);
+}
+
+export async function migrateBlob(fromSpaceId: string, toSpaceId: string, id: string, ownerUid: string) {
+  const uid = fbAuth().currentUser?.uid;
+  if (!uid) return;
+  const snap = await get(ref(fbDb(), `blobs/${fromSpaceId}/${id}`));
+  const val = snap.val() as { by?: string; meta?: { type?: string; size?: number; n?: number }; chunks?: Record<string, string> } | null;
+  if (!val?.meta || !val.chunks) return;
+  const existing = await get(ref(fbDb(), `blobSlots/${toSpaceId}`)).catch(() => null);
+  const used = (existing?.val() as Record<string, unknown> | null) ?? {};
+  for (let i = 0; i < MAX_BLOBS_PER_SPACE; i++) {
+    const slot = String(i);
+    if (used[slot]) continue;
+    try {
+      await set(ref(fbDb(), `blobSlots/${toSpaceId}/${slot}`), { id, by: uid });
+      await set(ref(fbDb(), `blobs/${toSpaceId}/${id}`), {
+        by: val.by ?? ownerUid,
+        slot,
+        chunks: val.chunks,
+        meta: val.meta,
+      });
+      return;
+    } catch {
+      await set(ref(fbDb(), `blobSlots/${toSpaceId}/${slot}`), null).catch(() => {});
+    }
+  }
 }
 
 export async function getBlob(spaceId: string, id: string): Promise<Blob | null> {
@@ -125,7 +180,11 @@ export async function deleteBlob(spaceId: string, id: string) {
   urls.delete(key);
   existing?.then((u) => u && URL.revokeObjectURL(u)).catch(() => {});
   void cacheDelete(key);
-  await set(ref(fbDb(), `blobs/${key}`), null).catch(() => {});
+  const slotSnap = await get(ref(fbDb(), `blobs/${key}/slot`)).catch(() => null);
+  const slot = slotSnap?.val();
+  const patch: Record<string, null> = { [`blobs/${key}`]: null };
+  if (typeof slot === "string" && slot) patch[`blobSlots/${spaceId}/${slot}`] = null;
+  await update(ref(fbDb()), patch).catch(() => {});
 }
 
 export function blobUrl(spaceId: string, id: string) {

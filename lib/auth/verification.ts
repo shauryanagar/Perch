@@ -19,17 +19,16 @@ export type LocalVerifyStatus = {
   requireOnEntry: boolean;
 };
 
-/** Read verification status for a user. Existing users (no marker) are treated as verified. */
+/** Read verification status for a user. Unverified email/password accounts always require verification. */
 export function readLocalVerifyStatus(uid: string, fbEmailVerified: boolean): LocalVerifyStatus {
   if (fbEmailVerified) {
     markLocalVerified(uid);
     return { needsVerification: false, requireOnEntry: false };
   }
   const ls = storage();
-  if (!ls) return { needsVerification: false, requireOnEntry: false };
-  const state = ls.getItem(NEW_USER_KEY(uid));
-  if (state !== "pending") {
-    return { needsVerification: false, requireOnEntry: false };
+  if (!ls) return { needsVerification: true, requireOnEntry: false };
+  if (ls.getItem(NEW_USER_KEY(uid)) !== "pending") {
+    ls.setItem(NEW_USER_KEY(uid), "pending");
   }
   return {
     needsVerification: true,
@@ -55,21 +54,17 @@ export function recordNewSignUp(uid: string): LocalVerifyStatus {
   return { needsVerification: true, requireOnEntry: false };
 }
 
-/** Record a sign-in. If this is a new user who never did anything, require verification on entry. */
+/** Record a sign-in. Unverified users signing back in must verify on entry. */
 export function recordSignInCheck(uid: string, fbEmailVerified: boolean): LocalVerifyStatus {
   if (fbEmailVerified) {
     markLocalVerified(uid);
     return { needsVerification: false, requireOnEntry: false };
   }
   const ls = storage();
-  if (!ls) return { needsVerification: false, requireOnEntry: false };
+  if (!ls) return { needsVerification: true, requireOnEntry: true };
 
-  const state = ls.getItem(NEW_USER_KEY(uid));
-  if (state !== "pending") {
-    return { needsVerification: false, requireOnEntry: false };
-  }
-
-  if (ls.getItem(IDLE_NEW_USER_KEY) === uid) {
+  ls.setItem(NEW_USER_KEY(uid), "pending");
+  if (ls.getItem(IDLE_NEW_USER_KEY) === uid || ls.getItem(REQUIRE_ENTRY_KEY(uid)) === "1") {
     ls.setItem(REQUIRE_ENTRY_KEY(uid), "1");
   }
   return readLocalVerifyStatus(uid, false);

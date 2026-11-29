@@ -15,6 +15,26 @@ export type Space = {
   members: string[];
 };
 
+export type InviteSitter = {
+  name: string;
+  color?: string;
+  asleep: boolean;
+  since: number;
+  lastSeen: number;
+};
+
+export type InvitePreview = {
+  id: string;
+  course: string;
+  task: string;
+  due: string;
+  dueAt?: number;
+  finishedAt?: number;
+  host?: string;
+  slots?: Record<string, boolean>;
+  sitters?: Record<string, InviteSitter>;
+};
+
 export type Presence = {
   since: number | null;
   lastSeen: number;

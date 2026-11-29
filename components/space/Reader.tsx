@@ -201,7 +201,10 @@ export function Reader({
     say("nothing of yours to undo");
   };
   const onMark = (m: Omit<Mark, "id" | "by">) => mine.current.push(addMark(spaceId, file.id, { ...m, by: me }));
-  const onErase = (id: string) => removeMark(spaceId, file.id, id);
+  const onErase = (id: string) => {
+    const m = marksRef.current.find((x) => x.id === id);
+    if (m && m.by === me) removeMark(spaceId, file.id, id);
+  };
   const pick = (t: MarkTool) => {
     setSnipping(false);
     setTool(t);

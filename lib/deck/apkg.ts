@@ -1,7 +1,7 @@
 // Browser-side .apkg parser supporting legacy (.anki2/.anki21) and zstd (.anki21b) exports.
 
-import { unzipSync } from "fflate";
-import { decompress as unzstd } from "fzstd";
+import { Unzip, UnzipInflate, UnzipPassThrough } from "fflate";
+import { Decompress as ZstdDecompress } from "fzstd";
 import type { Database, SqlJsStatic } from "sql.js";
 
 export type RawCard = {
@@ -18,7 +18,11 @@ export type RawDeck = {
 
 export const MAX_CARDS = 5000;
 const MAX_ZIP_BYTES = 260 * 1024 * 1024;
+const MAX_ZIP_ENTRIES = 50_000;
+const MAX_MEDIA_LIST_BYTES = 16 * 1024 * 1024;
+const MAX_MEDIA_ITEM_BYTES = 32 * 1024 * 1024;
 const MAX_TMPL_LEN = 20_000;
+const STREAM_CHUNK = 64 * 1024;
 
 type Template = { qfmt: string; afmt: string };
 type NoteType = { cloze: boolean; fields: string[]; tmpls: Template[] };
@@ -27,24 +31,104 @@ const ZSTD = [0x28, 0xb5, 0x2f, 0xfd];
 const isZstd = (b: Uint8Array) => b.length > 4 && ZSTD.every((x, i) => b[i] === x);
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
 
+function concatChunks(chunks: Uint8Array[], total: number): Uint8Array {
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.byteLength;
+  }
+  return out;
+}
+
+function safeUnzip(bytes: Uint8Array, maxTotal: number): Record<string, Uint8Array> {
+  const out: Record<string, Uint8Array> = {};
+  let total = 0;
+  let entries = 0;
+  let failed: Error | null = null;
+
+  const unzipper = new Unzip((file) => {
+    if (failed) return;
+    if (file.name.endsWith("/")) return;
+    if (++entries > MAX_ZIP_ENTRIES) {
+      failed = new Error("too-big");
+      return;
+    }
+    if ((file.originalSize ?? 0) > maxTotal) {
+      failed = new Error("too-big");
+      return;
+    }
+    const parts: Uint8Array[] = [];
+    let fileBytes = 0;
+    file.ondata = (err, data, final) => {
+      if (failed) return;
+      if (err) {
+        failed = err;
+        return;
+      }
+      if (data?.byteLength) {
+        fileBytes += data.byteLength;
+        total += data.byteLength;
+        if (fileBytes > maxTotal || total > maxTotal) {
+          failed = new Error("too-big");
+          file.terminate();
+          return;
+        }
+        parts.push(data);
+      }
+      if (final) {
+        out[file.name] = concatChunks(parts, fileBytes);
+      }
+    };
+    file.start();
+  });
+  unzipper.register(UnzipPassThrough);
+  unzipper.register(UnzipInflate);
+
+  for (let off = 0; off < bytes.byteLength; off += STREAM_CHUNK) {
+    if (failed) break;
+    const end = Math.min(off + STREAM_CHUNK, bytes.byteLength);
+    unzipper.push(bytes.subarray(off, end), end === bytes.byteLength);
+  }
+  if (bytes.byteLength === 0) unzipper.push(bytes, true);
+  if (failed) throw failed;
+  return out;
+}
+
+function safeUnzstd(bytes: Uint8Array, maxBytes: number): Uint8Array {
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  const dec = new ZstdDecompress((chunk) => {
+    if (!chunk?.byteLength) return;
+    total += chunk.byteLength;
+    if (total > maxBytes) throw new Error("too-big");
+    parts.push(new Uint8Array(chunk));
+  });
+  for (let off = 0; off < bytes.byteLength; off += STREAM_CHUNK) {
+    const end = Math.min(off + STREAM_CHUNK, bytes.byteLength);
+    dec.push(bytes.subarray(off, end), end === bytes.byteLength);
+  }
+  if (bytes.byteLength === 0) dec.push(bytes, true);
+  return concatChunks(parts, total);
+}
+
 export async function readApkg(bytes: Uint8Array, loadSql: () => Promise<SqlJsStatic>, fallbackName = "Deck"): Promise<RawDeck> {
+  if (bytes.byteLength > MAX_ZIP_BYTES) throw new Error("not-a-deck");
   let zip: Record<string, Uint8Array>;
   try {
-    let total = 0;
-    zip = unzipSync(bytes, {
-      filter(file) {
-        if (file.originalSize > MAX_ZIP_BYTES) throw new Error("too-big");
-        total += file.originalSize;
-        if (total > MAX_ZIP_BYTES) throw new Error("too-big");
-        return true;
-      },
-    });
+    zip = safeUnzip(bytes, MAX_ZIP_BYTES);
   } catch {
     throw new Error("not-a-deck");
   }
   let colBytes = zip["collection.anki21b"] ?? zip["collection.anki21"] ?? zip["collection.anki2"];
   if (!colBytes) throw new Error("not-a-deck");
-  if (isZstd(colBytes)) colBytes = unzstd(colBytes);
+  if (isZstd(colBytes)) {
+    try {
+      colBytes = safeUnzstd(colBytes, MAX_ZIP_BYTES);
+    } catch {
+      throw new Error("not-a-deck");
+    }
+  }
   if (colBytes.byteLength > MAX_ZIP_BYTES) throw new Error("not-a-deck");
 
   const SQL = await loadSql();
@@ -171,16 +255,29 @@ function readMedia(zip: Record<string, Uint8Array>, used: Set<string>): Map<stri
     for (const [k, v] of Object.entries(JSON.parse(text(list)) as Record<string, string>)) names.set(k, v);
   } catch {
     // 21b: zstd'd protobuf. MediaEntries { repeated MediaEntry entries = 1 }, MediaEntry { name = 1, …, legacy_zip_filename = 255 }
-    const raw = isZstd(list) ? unzstd(list) : list;
+    let raw: Uint8Array;
+    try {
+      raw = isZstd(list) ? safeUnzstd(list, MAX_MEDIA_LIST_BYTES) : list;
+    } catch {
+      return out;
+    }
     pbEach(raw, (field, val, i) => {
       if (field !== 1 || !(val instanceof Uint8Array)) return;
       const legacy = pbVarint(val, 255);
       names.set(String(legacy ?? i), pbString(val, 1));
     });
   }
+  let mediaTotal = 0;
   for (const [file, name] of names) {
     if (!used.has(name) || !zip[file]) continue;
-    out.set(name, isZstd(zip[file]) ? unzstd(zip[file]) : zip[file]);
+    try {
+      const entry = isZstd(zip[file]) ? safeUnzstd(zip[file], MAX_MEDIA_ITEM_BYTES) : zip[file];
+      if (entry.byteLength > MAX_MEDIA_ITEM_BYTES || mediaTotal + entry.byteLength > MAX_ZIP_BYTES) continue;
+      mediaTotal += entry.byteLength;
+      out.set(name, entry);
+    } catch {
+      /* skip oversized or malformed media entry */
+    }
   }
   return out;
 }

@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { SAFE_KEY, allowRequest, bearerToken, clientKey, isSpaceMember, uidOf } from "@/lib/firebase/server";
+import { SAFE_KEY, allowRequest, authOf, bearerToken, clientKey, isSpaceMember } from "@/lib/firebase/server";
 
 /**
  * The key to a branch's LiveKit room, for Talk (lib/voice/livekit.ts).
@@ -53,7 +53,7 @@ export async function POST(req: Request) {
   const lk = env();
   if (!lk) return Response.json({ error: "not set up" }, { status: 503, headers: { "Cache-Control": "no-store" } });
 
-  if (!allowRequest(clientKey(req, "voice"), 30, 60_000)) {
+  if (!(await allowRequest(clientKey(req, "voice"), 30, 60_000))) {
     return Response.json({ error: "too many requests" }, { status: 429, headers: { "Cache-Control": "no-store" } });
   }
 
@@ -80,9 +80,13 @@ export async function POST(req: Request) {
     return Response.json({ error: "bad request" }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
 
-  const uid = await uidOf(idToken).catch(() => null);
-  if (!uid) return Response.json({ error: "signed out" }, { status: 401, headers: { "Cache-Control": "no-store" } });
-  if (!allowRequest(`voice:uid:${uid}`, 20, 60_000)) {
+  const auth = await authOf(idToken).catch(() => null);
+  if (!auth) return Response.json({ error: "signed out" }, { status: 401, headers: { "Cache-Control": "no-store" } });
+  if (!auth.emailVerified) {
+    return Response.json({ error: "email not verified" }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
+  const uid = auth.uid;
+  if (!(await allowRequest(`voice:uid:${uid}`, 20, 60_000))) {
     return Response.json({ error: "too many requests" }, { status: 429, headers: { "Cache-Control": "no-store" } });
   }
   if (!(await isSpaceMember(space, uid, idToken).catch(() => false))) {

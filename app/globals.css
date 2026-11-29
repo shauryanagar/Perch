@@ -4182,7 +4182,11 @@ body.no-scroll {
 
   .invite-body {
     grid-template-columns: minmax(0, 1fr);
-    gap: 18px;
+    gap: 32px;
+  }
+
+  .invite-bubble {
+    margin-top: 22px;
   }
 
   .invite-card {
@@ -6786,7 +6790,7 @@ body.no-scroll {
 }
 
 .sit-branch-wrap:has(.sit-welcome-status) .sit-branch {
-  margin-bottom: 48px;
+  margin-bottom: 84px;
 }
 
 .unlock-welcome-title {
@@ -6817,6 +6821,10 @@ body.no-scroll {
 }
 
 @media (max-width: 699px) {
+  .sit-welcome-status {
+    margin-bottom: 34px;
+  }
+
   .study-first .branch-bare {
     margin-top: 16px;
   }

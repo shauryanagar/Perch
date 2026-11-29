@@ -161,8 +161,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const requireVerifiedForUpload = useCallback(() => {
-    if (!user) return true;
-    if (user.needsVerification && !user.emailVerified) {
+    if (!user) return false;
+    if (user.needsVerification || !user.emailVerified) {
       openVerification("upload");
       return false;
     }

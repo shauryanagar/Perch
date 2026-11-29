@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useAuth } from "@/lib/auth/context";
 import type { User } from "@/lib/auth/types";
 import { stayAwake } from "@/lib/awake";
 import { blobUrl } from "@/lib/store/blobs";
@@ -37,6 +38,7 @@ export function Chat({
   peek?: boolean;
   isFinished?: boolean;
 }) {
+  const { requireVerifiedForUpload } = useAuth();
   const messages = useChat(space.id);
   const [text, setText] = useState("");
   const list = useRef<HTMLOListElement>(null);
@@ -183,7 +185,10 @@ export function Chat({
               <button
                 type="button"
                 className="chat-round"
-                onClick={voice.startNote}
+                onClick={() => {
+                  if (!requireVerifiedForUpload()) return;
+                  voice.startNote();
+                }}
                 disabled={voice.mode !== "idle"}
                 aria-label="Record a voice note"
                 style={{ color: "#fff" }}

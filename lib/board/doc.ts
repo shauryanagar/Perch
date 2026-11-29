@@ -28,7 +28,7 @@ export function printDoc(title: string, items: TextItem[]) {
     } catch {}
   }
   const body = getComputedStyle(document.documentElement).getPropertyValue("--font-body").trim().replace(/<\/style/gi, "");
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="script-src 'none'"><title>${esc(title)}</title><style>
 ${faces}
 @page { margin: 22mm 20mm; }
 html, body { background: #fff; }
@@ -46,6 +46,7 @@ sup, sub { font-size: 0.68em; line-height: 0; }
 
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
+  frame.setAttribute("sandbox", "allow-same-origin allow-modals");
   frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
   frame.srcdoc = html;
   document.body.appendChild(frame);

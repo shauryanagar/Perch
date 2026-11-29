@@ -24,6 +24,8 @@ const emailKey = (email: string) => {
 const ONB_KEY = (uid: string) => `perch:onboardingCompleted:${uid}`;
 const DB_TIMEOUT_MS = 8000;
 
+const isVerifiedUser = (u: FbUser) => u.emailVerified || u.providerData.some((p) => p.providerId !== "password");
+
 function assertOnline() {
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     throw new AuthError("offline");
@@ -88,7 +90,7 @@ async function profile(u: FbUser): Promise<User> {
   };
   const localOnb = readLocalOnboarding(u.uid);
   const onboardingCompleted = v.onboardingCompleted ?? localOnb;
-  const verify = readLocalVerifyStatus(u.uid, u.emailVerified);
+  const verify = readLocalVerifyStatus(u.uid, isVerifiedUser(u));
   return {
     uid: u.uid,
     email: u.email ?? "",
@@ -145,7 +147,7 @@ export const firebaseBackend: AuthBackend = {
     try {
       assertOnline();
       const { user } = await signInWithEmailAndPassword(fbAuth(), email, password);
-      recordSignInCheck(user.uid, user.emailVerified);
+      recordSignInCheck(user.uid, isVerifiedUser(user));
       await rememberSignIn();
       return await profile(user);
     } catch (err) {

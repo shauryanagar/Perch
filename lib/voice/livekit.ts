@@ -38,7 +38,8 @@ function shelve(el: HTMLMediaElement) {
 
 export function joinLiveKit(spaceId: string, me: string, deaf: boolean, onState: (s: VoiceState) => void): VoiceRoom {
   const db = fbDb();
-  const meRef = ref(db, `calls/${spaceId}/peers/${CLIENT}`);
+  const myCid = `${me}:${CLIENT}`;
+  const meRef = ref(db, `calls/${spaceId}/peers/${myCid}`);
 
   let peers: Record<string, Peer> = {};
   let stream: MediaStream | null = null;
@@ -54,7 +55,7 @@ export function joinLiveKit(spaceId: string, me: string, deaf: boolean, onState:
   let pickup: ReturnType<typeof setTimeout> | null = null;
   const els = new Set<HTMLMediaElement>();
 
-  const others = () => Object.entries(peers).filter(([cid, p]) => cid !== CLIENT && p.uid !== me);
+  const others = () => Object.entries(peers).filter(([cid, p]) => cid !== myCid && p.uid !== me);
   const targets = () => others().filter(([, p]) => !p.deaf);
   const uniq = (uids: string[]) => [...new Set(uids)];
 
@@ -72,7 +73,7 @@ export function joinLiveKit(spaceId: string, me: string, deaf: boolean, onState:
       talking,
       blocked: !!room && !room.canPlaybackAudio,
       unreachable: unreachable(),
-      selfElsewhere: Object.entries(peers).some(([cid, p]) => cid !== CLIENT && p.uid === me),
+      selfElsewhere: Object.entries(peers).some(([cid, p]) => cid !== myCid && p.uid === me),
       lineDown,
     });
 

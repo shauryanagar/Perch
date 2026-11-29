@@ -53,8 +53,9 @@ type Signal = { from: string; pc: string; kind: "offer" | "answer" | "ice" | "by
 export function joinP2P(spaceId: string, me: string, deaf: boolean, onState: (s: VoiceState) => void): VoiceRoom {
   const db = fbDb();
   const base = `calls/${spaceId}`;
-  const meRef = ref(db, `${base}/peers/${CLIENT}`);
-  const inbox = ref(db, `${base}/sig/${CLIENT}`);
+  const myCid = `${me}:${CLIENT}`;
+  const meRef = ref(db, `${base}/peers/${myCid}`);
+  const inbox = ref(db, `${base}/sig/${myCid}`);
 
   let peers: Record<string, Peer> = {};
   let stream: MediaStream | null = null;
@@ -70,7 +71,7 @@ export function joinP2P(spaceId: string, me: string, deaf: boolean, onState: (s:
   /** Voices coming in: connection id → who and what plays it. */
   const inc = new Map<string, { from: string; pc: RTCPeerConnection; audio: HTMLAudioElement; early: RTCIceCandidateInit[] }>();
 
-  const others = () => Object.entries(peers).filter(([cid, p]) => cid !== CLIENT && p.uid !== me);
+  const others = () => Object.entries(peers).filter(([cid, p]) => cid !== myCid && p.uid !== me);
   const targets = () => others().filter(([, p]) => !p.deaf);
   const uniq = (uids: string[]) => [...new Set(uids)];
 
@@ -82,27 +83,27 @@ export function joinP2P(spaceId: string, me: string, deaf: boolean, onState: (s:
       talking,
       blocked,
       unreachable: uniq([...fails].filter(([cid, n]) => n >= 2 && peers[cid]).map(([cid]) => peers[cid].uid)),
-      selfElsewhere: Object.entries(peers).some(([cid, p]) => cid !== CLIENT && p.uid === me),
+      selfElsewhere: Object.entries(peers).some(([cid, p]) => cid !== myCid && p.uid === me),
       lineDown: false,
     });
 
   const send = (to: string, s: Omit<Signal, "from">) => {
-    set(push(ref(db, `${base}/sig/${to}`)), { ...s, from: CLIENT }).catch(() => {});
+    set(push(ref(db, `${base}/sig/${to}`)), { ...s, from: myCid }).catch(() => {});
   };
 
   // ── me, on the list ──
   // Re-done every time the connection comes back: a Wi-Fi blip takes you off the list.
   const offConn = onValue(ref(db, ".info/connected"), (snap) => {
     if (!snap.val() || gone) return;
-    onDisconnect(meRef).remove();
     onDisconnect(inbox).remove();
+    onDisconnect(meRef).remove();
     set(meRef, { uid: me, talking, deaf }).catch(() => {});
   });
 
   // ── talking ──
   const connect = async (to: string) => {
     if (!stream || out.has(to) || (fails.get(to) ?? 0) >= 2) return;
-    const id = `${CLIENT}-${n++}`;
+    const id = `${myCid}-${n++}`;
     // Hold the slot while the relay list loads, so two quick reconciles don't open two connections.
     const slot = { id, pc: null as unknown as RTCPeerConnection };
     out.set(to, slot);
@@ -184,7 +185,7 @@ export function joinP2P(spaceId: string, me: string, deaf: boolean, onState: (s:
     );
 
   const handle = async (m: Signal) => {
-    if (typeof m.from !== "string" || typeof m.pc !== "string") return;
+    if (typeof m.from !== "string" || typeof m.pc !== "string" || m.from === myCid) return;
     if (m.kind === "offer") {
       if (typeof m.data !== "string" || inc.has(m.pc)) return;
       const desc = JSON.parse(m.data) as RTCSessionDescriptionInit;
@@ -219,11 +220,12 @@ export function joinP2P(spaceId: string, me: string, deaf: boolean, onState: (s:
       const mine = out.get(m.from);
       if (mine?.pc && mine.id === m.pc) return void (await mine.pc.addIceCandidate(cand).catch(() => {}));
       const c = inc.get(m.pc);
-      if (!c) return;
+      if (!c || c.from !== m.from) return;
       if (c.pc.remoteDescription) await c.pc.addIceCandidate(cand).catch(() => {});
       else c.early.push(cand);
     } else if (m.kind === "bye") {
-      closeIn(m.pc);
+      const c = inc.get(m.pc);
+      if (c && c.from === m.from) closeIn(m.pc);
     }
   };
 
@@ -291,10 +293,10 @@ export function joinP2P(spaceId: string, me: string, deaf: boolean, onState: (s:
       offInbox();
       offPeers();
       for (const id of [...inc.keys()]) closeIn(id);
-      set(meRef, null).catch(() => {});
       set(inbox, null).catch(() => {});
-      onDisconnect(meRef).cancel().catch(() => {});
+      set(meRef, null).catch(() => {});
       onDisconnect(inbox).cancel().catch(() => {});
+      onDisconnect(meRef).cancel().catch(() => {});
     },
   };
 }

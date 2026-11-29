@@ -20,7 +20,17 @@ const LINGER_MS = 30_000;
 const entries = new Map<string, Entry>();
 const browser = typeof window !== "undefined";
 
-export const CLIENT = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+function clientToken(): string {
+  const bytes = new Uint8Array(8);
+  if (typeof globalThis.crypto?.getRandomValues === "function") {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 8; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(bytes, (b) => b.toString(36).padStart(2, "0")).join("").slice(0, 12);
+}
+
+export const CLIENT = clientToken() + Date.now().toString(36).slice(-4);
 
 let offset = 0;
 let booted = false;
@@ -174,10 +184,12 @@ export function channelFor(name: string): Channel | null {
     onmessage: null,
     postMessage(data) {
       if (!open) return;
+      const uid = fbAuth().currentUser?.uid;
+      if (!uid) return;
       const r = push(base);
       if (!r.key) return;
       sent.push({ key: r.key, at: Date.now() });
-      set(r, { f: CLIENT, t: serverNow(), d: JSON.stringify(data) }).catch(noop);
+      set(r, { uid, f: CLIENT, t: serverNow(), d: JSON.stringify(data) }).catch(noop);
     },
     close() {
       open = false;

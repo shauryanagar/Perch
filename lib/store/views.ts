@@ -1,6 +1,6 @@
 import type { User } from "@/lib/auth/types";
 import { dayName, duration, weekStart } from "@/lib/dates";
-import { isSitting } from "./spaces";
+import { isSitting, STALE_MS } from "./spaces";
 import { MAX_BIRDS, type ChatMsg, type Presence, type Sitting, type Space } from "./types";
 
 type PresenceMap = Record<string, Presence>;
@@ -18,9 +18,12 @@ export function joinNames(names: string[]) {
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
-function lastLeft(spaceId: string, sessions: Sitting[]) {
+function lastLeft(spaceId: string, sessions: Sitting[], presence: PresenceMap, now: number) {
   let best = 0;
   for (const s of sessions) if (s.spaceId === spaceId && s.end > best) best = s.end;
+  for (const p of Object.values(presence)) {
+    if (p.since != null && now - p.lastSeen >= STALE_MS && p.lastSeen > best) best = p.lastSeen;
+  }
   return best;
 }
 
@@ -51,7 +54,7 @@ export function statusLine(
     const t = duration(now - (presence[uid].since ?? now));
     return { text: uid === me ? `You've been here ${t}` : `${firstName(people[uid])} has been here ${t}`, live: true };
   }
-  const left = lastLeft(space.id, sessions);
+  const left = lastLeft(space.id, sessions, presence, now);
   if (!left) return { text: "Fresh snow. No footprints.", live: false };
   return { text: `An empty branch. Nobody since ${sinceWhen(left, now)}.`, live: false };
 }
@@ -124,6 +127,13 @@ export function chatAsides(
   for (const s of mine) {
     if (s.end < from || s.end - s.start < 60_000) continue;
     out.push({ id: `up:${s.id}`, at: s.end, text: `${who(s.uid)} got up after ${duration(s.end - s.start)}.` });
+  }
+
+  for (const [uid, p] of Object.entries(presence)) {
+    if (p.since == null || now - p.lastSeen < STALE_MS) continue;
+    if (p.lastSeen < from || p.lastSeen - p.since < 60_000) continue;
+    if (mine.some((s) => s.uid === uid && Math.abs(s.start - p.since!) < 5000)) continue;
+    out.push({ id: `up:stale:${uid}:${p.since}`, at: p.lastSeen, text: `${who(uid)} got up after ${duration(p.lastSeen - p.since)}.` });
   }
 
   const sitters = sittersOf(space, presence, now);

@@ -1,4 +1,4 @@
-import { allowRequest, bearerToken, clientKey, uidOf } from "@/lib/firebase/server";
+import { allowRequest, authOf, bearerToken, clientKey } from "@/lib/firebase/server";
 
 /**
  * Relay servers for Talk (lib/voice/call.ts).
@@ -55,7 +55,7 @@ async function metered(): Promise<IceServer[] | null> {
 }
 
 export async function GET(req: Request) {
-  if (!allowRequest(clientKey(req, "turn"), 30, 60_000)) {
+  if (!(await allowRequest(clientKey(req, "turn"), 30, 60_000))) {
     return Response.json({ error: "too many requests" }, { status: 429, headers: { "Cache-Control": "no-store" } });
   }
 
@@ -64,9 +64,15 @@ export async function GET(req: Request) {
     return Response.json({ error: "signed out" }, { status: 401, headers: { "Cache-Control": "no-store" } });
   }
 
-  const uid = await uidOf(idToken).catch(() => null);
-  if (!uid || !allowRequest(`turn:uid:${uid}`, 20, 60_000)) {
-    return Response.json({ error: uid ? "too many requests" : "signed out" }, { status: uid ? 429 : 401, headers: { "Cache-Control": "no-store" } });
+  const auth = await authOf(idToken).catch(() => null);
+  if (!auth) {
+    return Response.json({ error: "signed out" }, { status: 401, headers: { "Cache-Control": "no-store" } });
+  }
+  if (!auth.emailVerified) {
+    return Response.json({ error: "email not verified" }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
+  if (!(await allowRequest(`turn:uid:${auth.uid}`, 20, 60_000))) {
+    return Response.json({ error: "too many requests" }, { status: 429, headers: { "Cache-Control": "no-store" } });
   }
 
   let relays: IceServer[] | null = null;
